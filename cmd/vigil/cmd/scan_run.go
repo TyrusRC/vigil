@@ -9,7 +9,6 @@ import (
 	"net/url"
 	"os"
 	"os/signal"
-	"path/filepath"
 	"strings"
 	"sync"
 	"syscall"
@@ -47,13 +46,25 @@ func runScan(cmd *cobra.Command, args []string) error {
 	s := scanner.New()
 	defer s.Close()
 
-	// Scan directory: where native tool output files and the auto-saved report
-	// land. Use --output-dir when given, else a timestamped dir so a run's
-	// artifacts are never lost. Tool-run logs go to the shared SQLite DB. Decided up front so tools write logs here as they run,
-	// and so the web UI's delete-output endpoint knows where they are.
-	scanDir := outputDir
-	if scanDir == "" {
-		scanDir = fmt.Sprintf("vigil-report-%s", time.Now().Format("2006-01-02T150405"))
+	// Scan database: every scan's tool runs, findings and reports go to one
+	// shared SQLite file instead of a directory per scan.
+	store, scanID := beginScan(dbPath, targets)
+	defer store.Close()
+
+	// Scan directory: where tools write their native output files (nikto.json,
+	// sqlmap session, ...). --output-dir when given, else a temp dir that is
+	// removed after a successful scan and kept (path printed) after a failure.
+	scanDir, scanDirIsTemp, err := newScanDir(outputDir)
+	if err != nil {
+		return fmt.Errorf("create scan dir: %w", err)
+	}
+	keepScanDir := false
+	if scanDirIsTemp {
+		defer func() {
+			if !keepScanDir {
+				_ = os.RemoveAll(scanDir)
+			}
+		}()
 	}
 
 	// Start web UI server unless --headless or --no-ui
@@ -170,8 +181,9 @@ func runScan(cmd *cobra.Command, args []string) error {
 			})
 
 			// DELETE /api/output — clear all findings and delete this scan's
-			// saved output artifacts (reports, tool logs) from scanDir. Removes
-			// only vigil-produced files, never the caller's --output-dir itself.
+			// stored record (findings, tool runs, reports) plus any output files
+			// in scanDir. Removes only vigil-produced files, never the caller's
+			// --output-dir itself.
 			mux.HandleFunc("/api/output", func(w http.ResponseWriter, r *http.Request) {
 				w.Header().Set("Content-Type", "application/json")
 				if r.Method != http.MethodDelete {
@@ -181,7 +193,12 @@ func runScan(cmd *cobra.Command, args []string) error {
 				findingsMu.Lock()
 				liveFindings = nil
 				findingsMu.Unlock()
-				removed := deleteScanOutput(scanDir, outputDir == "")
+				removed := deleteScanOutput(scanDir, scanDirIsTemp)
+				if deleted, derr := store.DeleteScan(scanID); derr != nil {
+					fmt.Fprintf(os.Stderr, "[!] delete stored scan: %v\n", derr)
+				} else if deleted {
+					removed++
+				}
 				fmt.Fprintf(w, `{"ok":true,"files_removed":%d}`, removed)
 			})
 
@@ -263,11 +280,6 @@ func runScan(cmd *cobra.Command, args []string) error {
 		}
 	}
 
-	toolLogPath := toolDB
-	if toolLogPath == "" {
-		toolLogPath = scanner.DefaultToolLogPath()
-	}
-
 	config := &scanner.Config{
 		Timeout:        timeout,
 		Concurrency:    concurrency,
@@ -280,7 +292,8 @@ func runScan(cmd *cobra.Command, args []string) error {
 		ProxyURL:       proxy,
 		Insecure:       insecure,
 		OutputDir:      scanDir,
-		ToolLogPath:    toolLogPath,
+		Store:          store,
+		ScanID:         scanID,
 		CheckpointPath: checkpointPath,
 		ResumePath:     resumePath,
 	}
@@ -413,6 +426,10 @@ func runScan(cmd *cobra.Command, args []string) error {
 
 	result, err := s.Scan(ctx)
 	if err != nil {
+		if scanDirIsTemp {
+			keepScanDir = true
+			fmt.Fprintf(os.Stderr, "[!] Scan failed; partial output kept in %s\n", scanDir)
+		}
 		return fmt.Errorf("scan failed: %w", err)
 	}
 	scanStatus = "complete"
@@ -475,20 +492,14 @@ func runScan(cmd *cobra.Command, args []string) error {
 
 	report := reporting.NewReport(result)
 
-	// Auto-save: when no --output-dir was specified, write JSON + HTML reports
-	// into the same scanDir the tool logs already went to, so results are never
-	// lost. The text report still goes to stdout as before.
-	if outputDir == "" && len(result.Findings) > 0 {
-		if err := os.MkdirAll(scanDir, 0o755); err == nil {
-			autoFormats := []string{"json", "html"}
-			for _, af := range autoFormats {
-				path := filepath.Join(scanDir, "vigil-report."+validFormats[af])
-				if f, ferr := os.Create(path); ferr == nil {
-					writeOne(report, af, f)
-					f.Close()
-				}
-			}
-			printTUIAutoSave(scanDir + "/")
+	// Persist: findings and the JSON + HTML reports are stored in the scan
+	// database so results are never lost, whatever --format asks for. The text
+	// report still goes to stdout as before.
+	if scanID != "" {
+		if err := persistScan(store, scanID, report, result.Findings); err != nil {
+			fmt.Fprintf(os.Stderr, "[!] %v\n", err)
+		} else {
+			printTUIAutoSave(fmt.Sprintf("scan %[1]s — vigil history show %[1]s", shortID(scanID)))
 		}
 	}
 

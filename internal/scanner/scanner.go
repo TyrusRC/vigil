@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/TyrusRC/vigil/internal/core"
+	"github.com/TyrusRC/vigil/internal/scanstore"
 	"github.com/TyrusRC/vigil/internal/tools"
 )
 
@@ -30,9 +31,10 @@ type Config struct {
 	// Output settings
 	OutputDir string
 
-	// ToolLogPath is the SQLite database that records every external-tool run
-	// across all scans. Empty disables tool-run logging.
-	ToolLogPath string
+	// Store and ScanID, when set, record every external-tool run of this scan
+	// in the shared scan database. A nil Store disables recording.
+	Store  *scanstore.Store
+	ScanID string
 
 	// Thorough enables extra external tools (ghauri, commix, tplmap)
 	// in addition to the core set (sqlmap, dalfox, nikto, nuclei).

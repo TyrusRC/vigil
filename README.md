@@ -189,7 +189,7 @@ That's it. Vigil auto-detects the tech stack, discovers parameters, picks
 the right detectors, and runs them. No flags needed for a standard scan —
 the defaults cover OWASP Top 10, API injection, business logic, and more.
 
-Reports auto-save to `vigil-report-<timestamp>/` when findings exist.
+Every scan's findings, tool runs (with raw output) and JSON/HTML reports are stored in one SQLite database, `~/.vigil/vigil.db` (override with `--db`). No per-scan directory is created. Browse it with `vigil history`, `vigil history show <id>`, `vigil history report <id> --format html` and `vigil history delete <id>`.
 Real-time findings appear in the terminal as they're discovered.
 
 ```sh

@@ -16,8 +16,8 @@ import (
 // Used to delete scan output without touching a caller's other files.
 // NOTE: every pattern must match only files vigil itself writes — a broad
 // wildcard like "*.log" would delete a caller's unrelated files in their
-// --output-dir. Tool-run logs live in the shared SQLite DB; tools.jsonl is the legacy log
-// from earlier versions. There is no "*.log" entry.
+// --output-dir. Tool-run logs live in the shared SQLite DB; tools.jsonl is the
+// legacy log from earlier versions. There is no "*.log" entry.
 var vigilOutputGlobs = []string{
 	"vigil-report.*", "vigil-partial.json", "tools.jsonl",
 	"nikto.json", "dalfox.json", "wpscan.json", "arjun.json",

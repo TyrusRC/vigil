@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -103,6 +104,11 @@ func printDelta(d reporting.Delta) {
 }
 
 func writeOne(report *reporting.Report, format string, w *os.File) error {
+	return renderReport(report, format, w)
+}
+
+// renderReport writes the report in the given format to any writer.
+func renderReport(report *reporting.Report, format string, w io.Writer) error {
 	switch format {
 	case "json":
 		return report.WriteJSON(w)

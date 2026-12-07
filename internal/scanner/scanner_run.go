@@ -41,13 +41,6 @@ func (s *Scanner) Scan(ctx context.Context) (*ScanResult, error) {
 	scanCtx, cancel := context.WithTimeout(ctx, config.Timeout)
 	defer cancel()
 
-	// Logging is best-effort: a broken database must not abort the scan.
-	runLog, logErr := openToolLog(config.ToolLogPath, result.Targets)
-	if logErr != nil {
-		fmt.Fprintf(os.Stderr, "[!] tool-run log disabled: %v\n", logErr)
-	}
-	defer runLog.Close()
-
 	// Collect findings and errors from all tools. Both channels are drained
 	// by dedicated collector goroutines started before any producers, so a
 	// burst of errors (or findings) exceeding the channel buffer cannot
@@ -232,7 +225,7 @@ func (s *Scanner) Scan(ctx context.Context) (*ScanResult, error) {
 				// Record every tool run (raw output + parsed metadata) in the
 				// shared SQLite log, even on error/timeout so partial output
 				// is kept.
-				runLog.Record(tt.Request.Target, tt.Tool.Name(), toolResult)
+				config.Store.RecordToolRun(config.ScanID, tt.Request.Target, tt.Tool.Name(), toolResult)
 
 				if err != nil {
 					errorsChan <- fmt.Sprintf("%s: %v", tt.Tool.Name(), err)
