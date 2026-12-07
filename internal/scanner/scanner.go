@@ -30,6 +30,10 @@ type Config struct {
 	// Output settings
 	OutputDir string
 
+	// ToolLogPath is the SQLite database that records every external-tool run
+	// across all scans. Empty disables tool-run logging.
+	ToolLogPath string
+
 	// Thorough enables extra external tools (ghauri, commix, tplmap)
 	// in addition to the core set (sqlmap, dalfox, nikto, nuclei).
 	Thorough bool

@@ -47,10 +47,9 @@ func runScan(cmd *cobra.Command, args []string) error {
 	s := scanner.New()
 	defer s.Close()
 
-	// Scan directory: the single place tool logs, native tool output files,
-	// and the auto-saved report all land. Use --output-dir when given, else a
-	// timestamped dir so a run's artifacts — including every tool's raw log —
-	// are never lost. Decided up front so tools write logs here as they run,
+	// Scan directory: where native tool output files and the auto-saved report
+	// land. Use --output-dir when given, else a timestamped dir so a run's
+	// artifacts are never lost. Tool-run logs go to the shared SQLite DB. Decided up front so tools write logs here as they run,
 	// and so the web UI's delete-output endpoint knows where they are.
 	scanDir := outputDir
 	if scanDir == "" {
@@ -264,6 +263,11 @@ func runScan(cmd *cobra.Command, args []string) error {
 		}
 	}
 
+	toolLogPath := toolDB
+	if toolLogPath == "" {
+		toolLogPath = scanner.DefaultToolLogPath()
+	}
+
 	config := &scanner.Config{
 		Timeout:        timeout,
 		Concurrency:    concurrency,
@@ -276,6 +280,7 @@ func runScan(cmd *cobra.Command, args []string) error {
 		ProxyURL:       proxy,
 		Insecure:       insecure,
 		OutputDir:      scanDir,
+		ToolLogPath:    toolLogPath,
 		CheckpointPath: checkpointPath,
 		ResumePath:     resumePath,
 	}

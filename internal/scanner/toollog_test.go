@@ -1,10 +1,8 @@
 package scanner
 
 import (
-	"encoding/json"
-	"os"
+	"database/sql"
 	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 
@@ -12,28 +10,33 @@ import (
 	"github.com/TyrusRC/vigil/internal/tools"
 )
 
-func readToolLog(t *testing.T, dir string) []toolRunRecord {
+func openTestLog(t *testing.T, path string) *toolLog {
 	t.Helper()
-	data, err := os.ReadFile(filepath.Join(dir, toolLogName))
+	l, err := openToolLog(path, []string{"http://t"})
 	if err != nil {
-		t.Fatalf("read %s: %v", toolLogName, err)
+		t.Fatalf("openToolLog: %v", err)
 	}
-	var recs []toolRunRecord
-	for _, line := range strings.Split(strings.TrimSpace(string(data)), "\n") {
-		if line == "" {
-			continue
-		}
-		var r toolRunRecord
-		if err := json.Unmarshal([]byte(line), &r); err != nil {
-			t.Fatalf("line is not valid JSON: %v\n%s", err, line)
-		}
-		recs = append(recs, r)
-	}
-	return recs
+	t.Cleanup(l.Close)
+	return l
 }
 
-func TestWriteToolLog_OneJSONLRecordPerRun(t *testing.T) {
-	dir := t.TempDir()
+func countRows(t *testing.T, path, table string) int {
+	t.Helper()
+	db, err := sql.Open("sqlite", "file:"+path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	var n int
+	if err := db.QueryRow("SELECT COUNT(*) FROM " + table).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+func TestToolLog_RecordsRunWithMetadata(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "vigil.db")
+	l := openTestLog(t, path)
 
 	res := tools.NewToolResult("sqlmap")
 	res.RawOutput = "sqlmap identified the following injection point"
@@ -44,61 +47,77 @@ func TestWriteToolLog_OneJSONLRecordPerRun(t *testing.T) {
 	f.Parameter = "id"
 	res.AddFinding(f)
 
-	writeToolLog(dir, "http://t/item", "sqlmap", res)
+	l.Record("http://t/item", "sqlmap", res)
 
-	recs := readToolLog(t, dir)
-	if len(recs) != 1 {
-		t.Fatalf("want 1 record, got %d", len(recs))
+	var tool, target, summary, raw string
+	var duration int64
+	var success bool
+	var findings int
+	err := l.db.QueryRow(`SELECT tool, target, duration_ms, success, findings, summary, raw FROM tool_runs`).
+		Scan(&tool, &target, &duration, &success, &findings, &summary, &raw)
+	if err != nil {
+		t.Fatal(err)
 	}
-	r := recs[0]
-	if r.Tool != "sqlmap" || r.Target != "http://t/item" {
-		t.Errorf("tool/target wrong: %+v", r)
+	if tool != "sqlmap" || target != "http://t/item" || duration != 1500 || !success || findings != 1 {
+		t.Errorf("metadata wrong: %s %s %d %v %d", tool, target, duration, success, findings)
 	}
-	if r.DurationMS != 1500 || !r.Success || r.Findings != 1 {
-		t.Errorf("metadata wrong: %+v", r)
+	if raw != res.RawOutput {
+		t.Errorf("raw = %q", raw)
 	}
-	if !strings.Contains(r.Raw, "injection point") {
-		t.Errorf("raw missing: %q", r.Raw)
-	}
-	if len(r.Summary) != 1 || r.Summary[0].Severity != "high" || r.Summary[0].Parameter != "id" {
-		t.Errorf("finding summary wrong: %+v", r.Summary)
+	if want := `[{"type":"SQL Injection","severity":"high","url":"http://t/item","parameter":"id"}]`; summary != want {
+		t.Errorf("summary = %s", summary)
 	}
 }
 
-func TestWriteToolLog_AppendsAcrossTools(t *testing.T) {
-	dir := t.TempDir()
+func TestToolLog_ScansShareOneDatabase(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "vigil.db")
 
-	a := tools.NewToolResult("nuclei")
-	a.RawOutput = "run-one"
-	writeToolLog(dir, "http://t", "nuclei", a)
-
-	b := tools.NewToolResult("nikto")
-	b.Errors = []string{"connect failed"}
-	writeToolLog(dir, "http://t", "nikto", b)
-
-	recs := readToolLog(t, dir)
-	if len(recs) != 2 {
-		t.Fatalf("want 2 records (one per tool), got %d", len(recs))
+	for _, tool := range []string{"nuclei", "nikto"} {
+		l, err := openToolLog(path, []string{"http://t"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		res := tools.NewToolResult(tool)
+		res.RawOutput = "out"
+		l.Record("http://t", tool, res)
+		l.Close()
 	}
-	if recs[0].Tool != "nuclei" || recs[1].Tool != "nikto" {
-		t.Errorf("order/tools wrong: %q, %q", recs[0].Tool, recs[1].Tool)
-	}
-	if len(recs[1].Errors) != 1 {
-		t.Errorf("nikto error not recorded: %+v", recs[1])
-	}
-}
 
-func TestWriteToolLog_SkipsEmptyRun(t *testing.T) {
-	dir := t.TempDir()
-	// No output, no findings, no errors → nothing worth a record.
-	writeToolLog(dir, "http://t", "nikto", tools.NewToolResult("nikto"))
-	if _, err := os.Stat(filepath.Join(dir, toolLogName)); !os.IsNotExist(err) {
-		t.Fatalf("expected no log file for empty run, err=%v", err)
+	if n := countRows(t, path, "scans"); n != 2 {
+		t.Errorf("want 2 scans in one DB, got %d", n)
+	}
+	if n := countRows(t, path, "tool_runs"); n != 2 {
+		t.Errorf("want 2 tool runs, got %d", n)
 	}
 }
 
-func TestWriteToolLog_EmptyDirNoop(t *testing.T) {
+func TestToolLog_SkipsEmptyRun(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "vigil.db")
+	l := openTestLog(t, path)
+	l.Record("http://t", "nikto", tools.NewToolResult("nikto"))
+	if n := countRows(t, path, "tool_runs"); n != 0 {
+		t.Fatalf("empty run should not be recorded, got %d rows", n)
+	}
+}
+
+func TestToolLog_ErrorsOnlyRunIsRecorded(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "vigil.db")
+	l := openTestLog(t, path)
+	res := tools.NewToolResult("nikto")
+	res.Errors = []string{"connect failed"}
+	l.Record("http://t", "nikto", res)
+	if n := countRows(t, path, "tool_runs"); n != 1 {
+		t.Fatalf("want 1 row, got %d", n)
+	}
+}
+
+func TestToolLog_EmptyPathDisablesAndNilIsSafe(t *testing.T) {
+	l, err := openToolLog("", nil)
+	if err != nil || l != nil {
+		t.Fatalf("empty path: log=%v err=%v", l, err)
+	}
 	res := tools.NewToolResult("nikto")
 	res.RawOutput = "x"
-	writeToolLog("", "http://t", "nikto", res) // must not panic
+	l.Record("http://t", "nikto", res) // nil receiver must not panic
+	l.Close()
 }

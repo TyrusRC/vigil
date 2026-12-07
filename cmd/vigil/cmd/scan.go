@@ -58,6 +58,7 @@ func init() {
 	scanCmd.Flags().BoolVar(&htmlOutput, "html", false, "Output results as HTML report")
 	scanCmd.Flags().StringVar(&formatList, "format", "", "Comma-separated report formats: text,json,html,csv,md,sarif,junit,gitlab")
 	scanCmd.Flags().StringVar(&outputDir, "output-dir", "", "Directory to write report files (required for multiple formats)")
+	scanCmd.Flags().StringVar(&toolDB, "tool-db", "", "SQLite database shared by all scans that records external-tool runs (default ~/.vigil/vigil.db)")
 	scanCmd.Flags().StringVar(&failOn, "fail-on", "", "Exit non-zero (code 2) if any finding is at or above this severity: critical,high,medium,low (default: never fail)")
 	scanCmd.Flags().StringVar(&configPath, "config", "", "Path to a YAML config file (auto-detects vigil.yaml in the working dir); CLI flags override file values")
 	scanCmd.Flags().StringVar(&loginURL, "login-url", "", "URL of an HTML login form; vigil logs in and scans with the captured session")

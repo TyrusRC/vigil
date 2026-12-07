@@ -29,6 +29,7 @@ var (
 	htmlOutput           bool
 	formatList           string
 	outputDir            string
+	toolDB               string
 	failOn               string
 	disableOOB           bool
 	noDiscovery          bool
