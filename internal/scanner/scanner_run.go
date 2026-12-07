@@ -48,6 +48,11 @@ func (s *Scanner) Scan(ctx context.Context) (*ScanResult, error) {
 	findingsChan := make(chan *core.Finding, 100)
 	errorsChan := make(chan string, 10)
 
+	// onFinding streams findings from external tools to the live UI. The
+	// internal scanner fires its own OnFinding callback inline (see
+	// internal_scanner_scan.go), so we skip those here to avoid double events.
+	onFinding := config.OnFinding
+
 	var collectWg sync.WaitGroup
 	collectWg.Add(2)
 	go func() {
@@ -233,6 +238,9 @@ func (s *Scanner) Scan(ctx context.Context) (*ScanResult, error) {
 				}
 
 				for _, finding := range toolResult.Findings {
+					if onFinding != nil {
+						onFinding(finding)
+					}
 					findingsChan <- finding
 				}
 			}(task)

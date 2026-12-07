@@ -4,19 +4,14 @@ package cmd
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"net/url"
 	"os"
 	"os/signal"
 	"strings"
-	"sync"
 	"syscall"
 	"time"
 
-	"net/http"
-
-	"github.com/TyrusRC/vigil/internal/capture"
 	"github.com/TyrusRC/vigil/internal/core"
 	"github.com/TyrusRC/vigil/internal/reporting"
 	"github.com/TyrusRC/vigil/internal/scanner"
@@ -67,156 +62,23 @@ func runScan(cmd *cobra.Command, args []string) error {
 		}()
 	}
 
-	// Start web UI server unless --headless or --no-ui
-	var eventBus *webui.EventBus
-	scanStatus := "running"
-	var findingsMu sync.Mutex
-	var liveFindings []*core.Finding
+	// Start web UI server unless --headless or --no-ui.
+	var (
+		eventBus *webui.EventBus
+		live     *liveState
+	)
 	if !headlessMode && !noUI {
-		eventBus = webui.NewEventBus()
-		uiHandler, uiErr := webui.Handler()
-		if uiErr == nil {
-			mux := http.NewServeMux()
-			mux.HandleFunc("/api/events", eventBus.SSEHandler())
-			mux.HandleFunc("/api/target", func(w http.ResponseWriter, r *http.Request) {
-				w.Header().Set("Content-Type", "application/json")
-				target := ""
-				if len(targets) > 0 {
-					target = targets[0]
-				}
-				fmt.Fprintf(w, `{"target":%q,"status":%q}`, target, scanStatus)
-			})
-			mux.HandleFunc("/api/findings", func(w http.ResponseWriter, r *http.Request) {
-				w.Header().Set("Content-Type", "application/json")
-				findingsMu.Lock()
-				deduped := core.Findings(liveFindings).Deduplicate()
-				findingsMu.Unlock()
-				data, _ := json.Marshal(deduped)
-				if data == nil {
-					data = []byte("[]")
-				}
-				w.Write(data)
-			})
-			// Triage feedback — the web UI posts here when an operator marks a
-			// finding a false positive (or restores it). The mark is written to
-			// the FP database so a future `vigil scan --fp-database <path>`
-			// downgrades the same (type,url,param) to low confidence. Writes to
-			// --fp-database when set, else the conventional .vigil-fp.json.
-			fpPath := fpDatabasePath
-			if fpPath == "" {
-				fpPath = ".vigil-fp.json"
-			}
-			var fpMu sync.Mutex
-			mux.HandleFunc("/api/fp", fpMarkHandler(fpPath, &fpMu, func(id string) *core.Finding {
-				findingsMu.Lock()
-				defer findingsMu.Unlock()
-				for _, f := range liveFindings {
-					if f.ID == id {
-						return f
-					}
-				}
-				return nil
-			}))
-			// Capture proxy — records full req/res for the Traffic view. Opt-in
-			// (--capture): routing every external tool through it disables
-			// keep-alives and buffers bodies, which slows the scan, so the
-			// default scan does not force traffic through it. The Store is
-			// always created so /api/history returns [] cleanly when off.
-			captureProxy := capture.New("")
-			if captureTraffic {
-				captureAddr, captureErr := captureProxy.Start(0)
-				if captureErr == nil {
-					os.Setenv("HTTP_PROXY", "http://"+captureAddr)
-					os.Setenv("HTTPS_PROXY", "http://"+captureAddr)
-				}
-			}
-			mux.HandleFunc("/api/history", func(w http.ResponseWriter, r *http.Request) {
-				w.Header().Set("Content-Type", "application/json")
-				data, _ := json.Marshal(captureProxy.Store.All())
-				w.Write(data)
-			})
-			mux.HandleFunc("/api/history/", func(w http.ResponseWriter, r *http.Request) {
-				w.Header().Set("Content-Type", "application/json")
-				idStr := strings.TrimPrefix(r.URL.Path, "/api/history/")
-				var id int64
-				fmt.Sscanf(idStr, "%d", &id)
-				entry := captureProxy.Store.Get(id)
-				if entry == nil {
-					http.Error(w, `{"error":"not found"}`, 404)
-					return
-				}
-				data, _ := json.Marshal(entry)
-				w.Write(data)
-			})
-
-			// DELETE /api/findings/{id} — remove a single finding from the
-			// dashboard view (e.g. an operator triaging out a finding they do
-			// not want in the result). Affects this session's in-memory set;
-			// to suppress it on future scans, mark it a false positive instead.
-			mux.HandleFunc("/api/findings/", func(w http.ResponseWriter, r *http.Request) {
-				w.Header().Set("Content-Type", "application/json")
-				if r.Method != http.MethodDelete {
-					http.Error(w, `{"error":"DELETE required"}`, http.StatusMethodNotAllowed)
-					return
-				}
-				id := strings.TrimPrefix(r.URL.Path, "/api/findings/")
-				findingsMu.Lock()
-				kept := liveFindings[:0:0]
-				removed := false
-				for _, f := range liveFindings {
-					if f.ID == id {
-						removed = true
-						continue
-					}
-					kept = append(kept, f)
-				}
-				liveFindings = kept
-				remaining := len(liveFindings)
-				findingsMu.Unlock()
-				if !removed {
-					http.Error(w, `{"error":"finding not found"}`, http.StatusNotFound)
-					return
-				}
-				fmt.Fprintf(w, `{"ok":true,"remaining":%d}`, remaining)
-			})
-
-			// DELETE /api/output — clear all findings and delete this scan's
-			// stored record (findings, tool runs, reports) plus any output files
-			// in scanDir. Removes only vigil-produced files, never the caller's
-			// --output-dir itself.
-			mux.HandleFunc("/api/output", func(w http.ResponseWriter, r *http.Request) {
-				w.Header().Set("Content-Type", "application/json")
-				if r.Method != http.MethodDelete {
-					http.Error(w, `{"error":"DELETE required"}`, http.StatusMethodNotAllowed)
-					return
-				}
-				findingsMu.Lock()
-				liveFindings = nil
-				findingsMu.Unlock()
-				removed := deleteScanOutput(scanDir, scanDirIsTemp)
-				if deleted, derr := store.DeleteScan(scanID); derr != nil {
-					fmt.Fprintf(os.Stderr, "[!] delete stored scan: %v\n", derr)
-				} else if deleted {
-					removed++
-				}
-				fmt.Fprintf(w, `{"ok":true,"files_removed":%d}`, removed)
-			})
-
-			// SPA catch-all LAST
-			mux.Handle("/", uiHandler)
-			ln, uiURL, listenErr := webui.LaunchServer(mux, uiPort)
-			if listenErr == nil {
-				go func() {
-					if serveErr := http.Serve(ln, mux); serveErr != nil {
-						fmt.Fprintf(os.Stderr, "[!] Web UI server error: %v\n", serveErr)
-					}
-				}()
-				fmt.Fprintf(os.Stderr, "  Web UI: %s\n\n", uiURL)
-				webui.OpenBrowser(uiURL)
-			} else {
-				fmt.Fprintf(os.Stderr, "[!] Web UI failed: %v (scan continues without UI)\n", listenErr)
-			}
-		}
+		live, eventBus = startWebUI(webUIDeps{
+			targets:        targets,
+			scanDir:        scanDir,
+			scanDirIsTemp:  scanDirIsTemp,
+			store:          store,
+			scanID:         scanID,
+			fpDatabasePath: fpDatabasePath,
+			proxy:          proxy,
+			captureTraffic: captureTraffic,
+			uiPort:         uiPort,
+		})
 	}
 
 	for _, target := range targets {
@@ -297,6 +159,12 @@ func runScan(cmd *cobra.Command, args []string) error {
 		CheckpointPath: checkpointPath,
 		ResumePath:     resumePath,
 	}
+	if eventBus != nil {
+		config.OnFinding = func(f *core.Finding) {
+			live.Append(f)
+			eventBus.PublishFinding(f)
+		}
+	}
 	s.SetConfig(config)
 
 	internalConfig := scanner.DefaultInternalConfig()
@@ -366,9 +234,7 @@ func runScan(cmd *cobra.Command, args []string) error {
 	internalConfig.Verbose = verbose
 	if eventBus != nil {
 		internalConfig.OnFinding = func(f *core.Finding) {
-			findingsMu.Lock()
-			liveFindings = append(liveFindings, f)
-			findingsMu.Unlock()
+			live.Append(f)
 			eventBus.PublishFinding(f)
 		}
 	}
@@ -432,10 +298,10 @@ func runScan(cmd *cobra.Command, args []string) error {
 		}
 		return fmt.Errorf("scan failed: %w", err)
 	}
-	scanStatus = "complete"
-	findingsMu.Lock()
-	liveFindings = result.Findings
-	findingsMu.Unlock()
+	if live != nil {
+		live.SetStatus("complete")
+		live.Replace(result.Findings)
+	}
 
 	if verifyFindings {
 		runVerification(ctx, result.Findings, headerMap, sessionCookies)
@@ -451,12 +317,20 @@ func runScan(cmd *cobra.Command, args []string) error {
 	adjCancel()
 
 	// FP feedback: downgrade findings that match past false positives.
-	if fpDatabasePath != "" {
-		fpDB := scanner.LoadFPFeedback(fpDatabasePath)
+	// Fall back to the conventional .vigil-fp.json when --fp-database is unset,
+	// so marks made from the web UI apply to subsequent scans in the same dir.
+	fpApplyPath := fpDatabasePath
+	if fpApplyPath == "" {
+		if _, err := os.Stat(".vigil-fp.json"); err == nil {
+			fpApplyPath = ".vigil-fp.json"
+		}
+	}
+	if fpApplyPath != "" {
+		fpDB := scanner.LoadFPFeedback(fpApplyPath)
 		suppressed := fpDB.ApplyToFindings(result.Findings)
 		if verbose && suppressed > 0 {
 			fmt.Fprintf(os.Stderr, "[*] FP feedback: suppressed %d known false positives from %s\n",
-				suppressed, fpDatabasePath)
+				suppressed, fpApplyPath)
 		}
 	}
 

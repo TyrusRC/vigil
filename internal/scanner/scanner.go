@@ -46,6 +46,12 @@ type Config struct {
 	// are carried forward. They are usually the same path.
 	CheckpointPath string
 	ResumePath     string
+
+	// OnFinding is invoked for every finding produced by any tool (internal or
+	// external) as soon as it arrives. Lets the web UI stream live results
+	// without waiting for scan completion. May be nil. Must be safe for
+	// concurrent use.
+	OnFinding func(*core.Finding) `json:"-"`
 }
 
 // DefaultConfig returns the default scanner configuration.
