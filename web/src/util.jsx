@@ -46,9 +46,19 @@ export function findingToMarkdown(f) {
   if (f.cvss > 0) L.push(`- **CVSS:** ${Number(f.cvss).toFixed(1)}${f.cvss_vector ? ` (${f.cvss_vector})` : ''}`)
   if ((f.cwe || []).length) L.push(`- **CWE:** ${f.cwe.join(', ')}`)
   if ((f.wstg || []).length) L.push(`- **WSTG:** ${f.wstg.join(', ')}`)
+  if ((f.top10 || []).length) L.push(`- **OWASP Top 10:** ${f.top10.join(', ')}`)
+  if ((f.api_top10 || []).length) L.push(`- **OWASP API Top 10:** ${f.api_top10.join(', ')}`)
+  if (f.confidence) L.push(`- **Confidence:** ${f.confidence}${f.verified ? ' (verified)' : ''}`)
+  const affected = f.metadata?.affected_urls || []
+  if (affected.length) {
+    L.push('', '### Affected URLs', ...affected.map(u => `- ${u}`))
+  }
   if (f.description) { L.push('', '### Description', f.description) }
+  if (f.evidence) { L.push('', '### Evidence', '```', f.evidence, '```') }
   if (f.request) { L.push('', '### Request', '```http', f.request, '```') }
+  if (f.response) { L.push('', '### Response', '```http', f.response, '```') }
   if (f.remediation) { L.push('', '### Remediation', f.remediation) }
+  if ((f.references || []).length) { L.push('', '### References', ...f.references.map(r => `- ${r}`)) }
   return L.join('\n')
 }
 

@@ -204,6 +204,12 @@ body { font-family: var(--sans); background: var(--bg); color: var(--ink); font-
 .remediation { font-size: 14px; line-height: 1.75; color: var(--ink); white-space: pre-wrap; }
 .description { margin-bottom: 18px; line-height: 1.7; color: var(--ink); font-size: 13.5px; }
 .no-data { color: var(--ink-faint); font-size: 13px; padding: 28px 0; text-align: center; border: 1px dashed var(--border); border-radius: 6px; }
+.detail-section { margin: 18px 0; }
+.detail-section .section-label { display: flex; align-items: center; gap: 8px; }
+.affected-list, .refs-list { margin: 8px 0 0; padding-left: 20px; font-size: 13px; line-height: 1.7; color: var(--ink-muted); }
+.affected-list li, .refs-list li { word-break: break-all; }
+.refs-list a { color: var(--accent, #4aa3ff); text-decoration: none; }
+.refs-list a:hover { text-decoration: underline; }
 
 /* ── Traffic / HTTP history ───────────────────────── */
 .traffic { display: flex; flex-direction: column; height: calc(100vh - 58px - 44px); }

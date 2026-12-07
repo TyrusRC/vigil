@@ -102,17 +102,53 @@ export function Detail({ f, tab, setTab, triage, setTriageFor, onToast }) {
               <br /><br />Tip: run the scan with <code>--capture</code> to record full request/response traffic.</div>
           )
         )}
-        {tab === 'details' && <>
-          {f.description && <p className="description">{f.description}</p>}
-          <div className="detail-grid">
-            {(f.cwe || []).length > 0 && <div><p className="section-label">CWE</p><div className="tags">{f.cwe.map(c => <span key={c} className="tag">{c}</span>)}</div></div>}
-            {(f.wstg || []).length > 0 && <div><p className="section-label">OWASP WSTG</p><div className="tags">{f.wstg.map(w => <span key={w} className="tag">{w}</span>)}</div></div>}
-            {(f.top10 || []).length > 0 && <div><p className="section-label">OWASP Top 10</p><div className="tags">{f.top10.map(t => <span key={t} className="tag">{t}</span>)}</div></div>}
-            {cvss && <div><p className="section-label">CVSS Vector</p><code className="cvss-vector">{cvss}</code></div>}
-          </div>
-          {!f.description && !(f.cwe || []).length && !(f.wstg || []).length && !(f.top10 || []).length && !cvss &&
-            <div className="no-data">No additional classification metadata.</div>}
-        </>}
+        {tab === 'details' && (() => {
+          const affected = f.metadata?.affected_urls || []
+          const refs = f.references || []
+          const apiTop10 = f.api_top10 || []
+          const hasEvidence = f.evidence && !f.response
+          const hasAny = f.description || hasEvidence || (f.cwe || []).length || (f.wstg || []).length ||
+            (f.top10 || []).length || apiTop10.length || cvss || refs.length || affected.length
+          return <>
+            {f.description && <p className="description">{f.description}</p>}
+            {hasEvidence && (
+              <div className="detail-section">
+                <p className="section-label">Evidence</p>
+                <Code text={f.evidence} marks={[f.parameter]} />
+              </div>
+            )}
+            {affected.length > 0 && (
+              <div className="detail-section">
+                <p className="section-label">Affected URLs <span className="group-count">{affected.length}</span></p>
+                <ul className="affected-list">
+                  {affected.slice(0, 20).map((u, i) => <li key={i}><span className="mono">{u}</span></li>)}
+                  {affected.length > 20 && <li className="hint-line">…and {affected.length - 20} more</li>}
+                </ul>
+              </div>
+            )}
+            <div className="detail-grid">
+              {(f.cwe || []).length > 0 && <div><p className="section-label">CWE</p><div className="tags">{f.cwe.map(c => <span key={c} className="tag">{c}</span>)}</div></div>}
+              {(f.wstg || []).length > 0 && <div><p className="section-label">OWASP WSTG</p><div className="tags">{f.wstg.map(w => <span key={w} className="tag">{w}</span>)}</div></div>}
+              {(f.top10 || []).length > 0 && <div><p className="section-label">OWASP Top 10</p><div className="tags">{f.top10.map(t => <span key={t} className="tag">{t}</span>)}</div></div>}
+              {apiTop10.length > 0 && <div><p className="section-label">OWASP API Top 10</p><div className="tags">{apiTop10.map(t => <span key={t} className="tag">{t}</span>)}</div></div>}
+              {cvss && <div><p className="section-label">CVSS Vector</p><code className="cvss-vector">{cvss}</code></div>}
+            </div>
+            {refs.length > 0 && (
+              <div className="detail-section">
+                <p className="section-label">References</p>
+                <ul className="refs-list">
+                  {refs.map((r, i) => (
+                    <li key={i}>{/^https?:\/\//.test(r)
+                      ? <a href={r} target="_blank" rel="noopener noreferrer">{r}</a>
+                      : <span>{r}</span>}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            {!hasAny && <div className="no-data">No additional classification metadata.</div>}
+          </>
+        })()}
         {tab === 'remediation' && (f.remediation ? <div className="remediation">{f.remediation}</div>
           : <div className="no-data">No remediation guidance available for this finding.</div>)}
       </div>
