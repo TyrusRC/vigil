@@ -71,7 +71,7 @@ well.
 - **Sensitive file types** — detects .kdbx (KeePass), .key, .pem, .p12, .jks, SSH keys, and SQL backups in directory listings.
 - **Risk-gated payloads** — destructive SQL payloads (`DROP TABLE`, `xp_cmdshell`) require `--risk 3`
 - **Incremental results** — findings flush to disk after each scan phase, so early results survive if a later phase times out
-- **Web console, full API & MCP** — `vigil web` opens a multi-page console (dashboard, targets, scans, live triage, reports, compliance, settings) backed by an authenticated JSON API that exposes every feature; `vigil mcp` serves the same operations to AI agents over the Model Context Protocol
+- **Web console, full API & MCP** — `vigil web` opens a multi-page console (dashboard, targets, scans, live triage, reports, compliance, settings) backed by an authenticated JSON API that exposes every feature; `vigil mcp` serves the same operations to AI agents over the Model Context Protocol. Live findings stream as they arrive (including from external tools — nikto, sqlmap, dalfox, nuclei), the detail pane renders References / OWASP Top 10 + API Top 10 / affected URLs / Burp-style request+response side-by-side, the compliance tab shows a per-control pass/fail table (not raw JSON), and a one-click **Rerun** button relaunches a scan with the saved config
 
 ---
 
@@ -514,6 +514,19 @@ detail (live findings triage, reports, compliance) and Settings — backed by a
 JSON API that exposes **every** scanner feature. The same API also drives the
 MCP server, so a human (browser), a script (REST) and an agent (MCP) all use
 one control surface. `vigil web --no-open` doubles as a headless API server.
+
+**Scan detail view** is designed for triage: live findings stream over SSE as
+they arrive (external tools included), sidebar groups by severity or by
+endpoint (two-pass clustering: `(URL, param)` first, then `(URL, type)` for
+leftover singletons), and the detail pane is Burp-style side-by-side
+request/response with keyboard nav (`j`/`k`, `/`, `1`-`3`, `r` reviewed, `f`
+false-positive, `y` copy URL, `c` copy as Markdown). Each finding surfaces
+every classification axis it carries — CWE, OWASP WSTG, OWASP Top 10, OWASP
+API Top 10, CVSS score + vector, References (clickable), and affected URLs
+when `MergeSameRoot` clustered a repeated root cause across pages. The
+Compliance tab renders a per-control pass/fail table (expand a failing row to
+see the findings that implicate it) instead of raw JSON. A **Rerun** button
+on the scan header relaunches the same target with the saved config.
 
 The New Scan and Settings screens drive the **complete** scan configuration
 from the browser — profile, per-detector on/off/auto for every detector,
