@@ -150,6 +150,12 @@ export default function ScanDetail({ id, go, toast }) {
           ))}
         </div>
         <div className="sd-actions">
+          {!running && scan.target && (
+            <button className="btn ghost tiny" title="Launch again with the same target" onClick={async () => {
+              try { const job = await api.createScan({ target: scan.target, config: scan.config || undefined }); toast('Scan started'); go('#/scans/' + job.id) }
+              catch (ex) { toast(ex.message || 'Could not start scan') }
+            }}><I.play width="13" height="13" /> Rerun</button>
+          )}
           <div className="report-menu">
             <span className="rm-label"><I.download width="14" height="14" /> Report</span>
             {REPORT_FORMATS.map(fmt => (
@@ -214,11 +220,17 @@ function Compliance({ id, toast }) {
   const [fw, setFw] = useState('pci-dss')
   const [data, setData] = useState(null)
   const [loading, setLoading] = useState(false)
+  const [open, setOpen] = useState({})
 
   useEffect(() => {
-    setLoading(true); setData(null)
+    setLoading(true); setData(null); setOpen({})
     api.compliance(id, fw).then(setData).catch(ex => toast(ex.message || 'Could not assess')).finally(() => setLoading(false))
   }, [id, fw, toast])
+
+  const reqs = data?.requirements || []
+  const unmapped = data?.unmapped || []
+  const failing = reqs.filter(r => (r.findings || []).length > 0)
+  const passing = reqs.length - failing.length
 
   return (
     <div className="sd-compliance">
@@ -226,7 +238,56 @@ function Compliance({ id, toast }) {
         {FRAMEWORKS.map(f => <button key={f.id} className={fw === f.id ? 'active' : ''} onClick={() => setFw(f.id)}>{f.name}</button>)}
       </div>
       {loading ? <Spinner label="Assessing…" /> : data ? (
-        <pre className="code-block compliance-json">{JSON.stringify(data, null, 2)}</pre>
+        <>
+          <div className="compliance-summary">
+            <span className="cs-tile ok"><b>{passing}</b> passing</span>
+            <span className="cs-tile bad"><b>{failing.length}</b> non-compliant</span>
+            <span className="cs-tile"><b>{reqs.length}</b> total controls</span>
+            {unmapped.length > 0 && <span className="cs-tile warn"><b>{unmapped.length}</b> unmapped findings</span>}
+          </div>
+          {reqs.length === 0 ? (
+            <div className="no-data">No controls assessed for this framework.</div>
+          ) : (
+            <table className="compliance-table">
+              <thead>
+                <tr><th style={{ width: '110px' }}>Control</th><th>Requirement</th><th style={{ width: '120px' }}>Status</th><th style={{ width: '90px', textAlign: 'right' }}>Findings</th></tr>
+              </thead>
+              <tbody>
+                {reqs.map((r, i) => {
+                  const fs = r.findings || []
+                  const pass = fs.length === 0
+                  const isOpen = !!open[i]
+                  return (
+                    <React.Fragment key={r.control.id + ':' + i}>
+                      <tr className={`compliance-row ${pass ? 'pass' : 'fail'}`} onClick={() => !pass && setOpen(o => ({ ...o, [i]: !o[i] }))}>
+                        <td className="mono">{r.control.id}</td>
+                        <td>{r.control.title}</td>
+                        <td><span className={`compliance-pill ${pass ? 'ok' : 'bad'}`}>{pass ? '✓ Compliant' : '✕ Non-compliant'}</span></td>
+                        <td style={{ textAlign: 'right' }}>{fs.length > 0 ? <span>{fs.length} {isOpen ? '▾' : '▸'}</span> : '—'}</td>
+                      </tr>
+                      {isOpen && fs.length > 0 && (
+                        <tr className="compliance-detail-row">
+                          <td colSpan={4}>
+                            <ul className="compliance-findings">
+                              {fs.map(f => (
+                                <li key={f.id}>
+                                  <span className={`badge ${sevOf(f)}`}>{LABELS[sevOf(f)]}</span>
+                                  <span className="cf-title">{f.type || f.title}</span>
+                                  <span className="mono cf-url">{f.url}</span>
+                                  {f.parameter && <span className="mono cf-param">({f.parameter})</span>}
+                                </li>
+                              ))}
+                            </ul>
+                          </td>
+                        </tr>
+                      )}
+                    </React.Fragment>
+                  )
+                })}
+              </tbody>
+            </table>
+          )}
+        </>
       ) : <div className="no-data">No assessment available.</div>}
     </div>
   )
