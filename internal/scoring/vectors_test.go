@@ -8,11 +8,11 @@ import (
 
 func TestDefaultVector_ByCWE(t *testing.T) {
 	v := DefaultVector([]string{"CWE-89"}, core.SeverityCritical)
-	m, err := ParseVector(v)
+	got, err := Score(v)
 	if err != nil {
 		t.Fatalf("CWE-89 vector %q does not parse: %v", v, err)
 	}
-	if got := m.BaseScore(); got < 9.0 {
+	if got < 9.0 {
 		t.Errorf("CWE-89 score = %v, want >= 9.0", got)
 	}
 }
@@ -37,13 +37,30 @@ func TestDefaultVector_SeverityFallback(t *testing.T) {
 			}
 			continue
 		}
-		m, err := ParseVector(v)
+		got, err := Score(v)
 		if err != nil {
 			t.Fatalf("fallback vector %q does not parse: %v", v, err)
 		}
-		got := m.BaseScore()
 		if got < tt.wantMin || got > tt.wantMax {
 			t.Errorf("%v fallback score = %v, want [%v,%v]", tt.sev, got, tt.wantMin, tt.wantMax)
+		}
+	}
+}
+
+// Every vector in the tables must be valid CVSS v4.0, so a typo cannot silently
+// drop the score from a finding.
+func TestAllTableVectorsAreValid(t *testing.T) {
+	for cwe, v := range cweVectors {
+		if _, err := Score(v); err != nil {
+			t.Errorf("%s: %v", cwe, err)
+		}
+	}
+	for sev, v := range severityVectors {
+		if v == "" {
+			continue
+		}
+		if _, err := Score(v); err != nil {
+			t.Errorf("severity %v: %v", sev, err)
 		}
 	}
 }

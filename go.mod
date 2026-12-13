@@ -12,9 +12,11 @@ require (
 	github.com/google/uuid v1.6.0
 	github.com/miekg/dns v1.1.56
 	github.com/modelcontextprotocol/go-sdk v1.8.0
+	github.com/pandatix/go-cvss v0.6.4
 	github.com/projectdiscovery/interactsh v1.2.4
 	github.com/projectdiscovery/wappalyzergo v0.2.64
 	github.com/spf13/cobra v1.10.2
+	github.com/spf13/pflag v1.0.9
 	github.com/ysmood/gson v0.7.3
 	golang.org/x/net v0.61.0
 	golang.org/x/term v0.47.0
@@ -110,7 +112,6 @@ require (
 	github.com/segmentio/encoding v0.5.4 // indirect
 	github.com/shirou/gopsutil/v3 v3.23.7 // indirect
 	github.com/shoenig/go-m1cpu v0.1.6 // indirect
-	github.com/spf13/pflag v1.0.9 // indirect
 	github.com/syndtr/goleveldb v1.0.0 // indirect
 	github.com/tidwall/btree v1.6.0 // indirect
 	github.com/tidwall/buntdb v1.3.0 // indirect

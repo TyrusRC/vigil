@@ -27,7 +27,7 @@ func TestWriteHTML_RichReport(t *testing.T) {
 		t.Fatalf("WriteHTML error: %v", err)
 	}
 	out := buf.String()
-	for _, want := range []string{"<!DOCTYPE html>", "vigil", "SQL Injection", "Critical", "CWE-89", "9.8", "Highest CVSS"} {
+	for _, want := range []string{"<!DOCTYPE html>", "vigil", "SQL Injection", "Critical", "CWE-89", "9.3", "Highest CVSS"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("HTML missing %q", want)
 		}

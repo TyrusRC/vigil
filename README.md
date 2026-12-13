@@ -404,7 +404,7 @@ detector.
 ## Detection coverage (DAST)
 
 113 native detectors mapped to OWASP WSTG / Top 10 / API Top 10 / CWE.
-Each finding ships with all four mappings plus CVSS scoring.
+Each finding ships with all four mappings plus CVSS v4.0 scoring.
 
 ### Injection
 SQLi (**error-based + boolean-blind + UNION-based + time-based + stacked
@@ -878,7 +878,7 @@ internal/
   sast/                          Native SAST engine (secrets, SCA, config)
   scanner/                       DAST scan orchestration
   scope/                         URL scope policy (host + path rules)
-  scoring/                       CVSS scoring
+  scoring/                       CVSS v4.0 scoring (go-cvss)
   session/                       Session keepalive with auto-reauth
   templates/                     Nuclei-compatible template engine (full parity)
   tools/                         External tool wrappers (sqlmap, nuclei)

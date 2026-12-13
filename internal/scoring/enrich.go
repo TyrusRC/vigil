@@ -14,11 +14,11 @@ func Enrich(findings core.Findings) {
 		if vector == "" {
 			continue
 		}
-		m, err := ParseVector(vector)
+		score, err := Score(vector)
 		if err != nil {
 			continue
 		}
 		f.CVSSVector = vector
-		f.CVSS = m.BaseScore()
+		f.CVSS = score
 	}
 }

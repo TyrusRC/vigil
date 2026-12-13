@@ -58,7 +58,7 @@ export function Detail({ f, tab, setTab, triage, setTriageFor, onToast }) {
           <div className="cvss-bar">
             <div className={`cvss-score sev-${band}`}>{score > 0 ? score.toFixed(1) : '—'}<span className="cvss-max">CVSS</span></div>
             <div className="cvss-detail">
-              <span className="cvss-label">CVSS 3.1 Vector</span>
+              <span className="cvss-label">CVSS Vector</span>
               <code className="cvss-vector">{cvss || 'not provided'}</code>
             </div>
           </div>

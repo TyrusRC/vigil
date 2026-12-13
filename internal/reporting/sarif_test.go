@@ -112,8 +112,8 @@ func TestWriteSARIF_ResultDetails(t *testing.T) {
 	if res.Level != "error" {
 		t.Errorf("critical level = %q, want error", res.Level)
 	}
-	if res.Properties.SecuritySeverity != "9.8" {
-		t.Errorf("security-severity = %q, want 9.8", res.Properties.SecuritySeverity)
+	if res.Properties.SecuritySeverity != "9.3" {
+		t.Errorf("security-severity = %q, want 9.3", res.Properties.SecuritySeverity)
 	}
 	if uri := res.Locations[0].PhysicalLocation.ArtifactLocation.URI; uri != "https://example.com/?id=1" {
 		t.Errorf("location uri = %q", uri)
