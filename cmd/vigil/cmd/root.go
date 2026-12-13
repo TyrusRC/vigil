@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"fmt"
+	"os"
 
 	"github.com/spf13/cobra"
 )
@@ -40,12 +41,15 @@ Examples:
 
   # List available tools
   vigil tools list`,
-	Version: version,
+	Version: currentVersion(),
 }
 
 // Execute adds all child commands to the root command and sets flags appropriately.
 func Execute() error {
-	return rootCmd.Execute()
+	printNotice := startUpdateNotice(os.Args[1:])
+	err := rootCmd.Execute()
+	printNotice()
+	return err
 }
 
 func init() {

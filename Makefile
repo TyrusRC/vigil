@@ -17,14 +17,14 @@ GOFMT=$(GOCMD) fmt
 GOVET=$(GOCMD) vet
 
 # Build flags
-LDFLAGS=-ldflags "-s -w -X main.version=$(VERSION) -X main.date=$(BUILD_TIME) -X main.commit=$(shell git rev-parse --short HEAD 2>/dev/null || echo none)"
+LDFLAGS=-ldflags "-s -w -X github.com/TyrusRC/vigil/cmd/vigil/cmd.version=$(VERSION) -X github.com/TyrusRC/vigil/cmd/vigil/cmd.date=$(BUILD_TIME) -X github.com/TyrusRC/vigil/cmd/vigil/cmd.commit=$(shell git rev-parse --short HEAD 2>/dev/null || echo none)"
 VERSION?=$(shell git describe --tags --always --dirty 2>/dev/null || echo "dev")
 BUILD_TIME=$(shell date -u '+%Y-%m-%d_%H:%M:%S')
 
 # Platforms for cross-compilation
-PLATFORMS=linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64
+PLATFORMS=linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 windows/arm64
 
-.PHONY: all build build-all clean test test-cover test-race test-integration lint fmt vet security run run-dev install deps help
+.PHONY: all build build-all checksums clean test test-cover test-race test-integration lint fmt vet security run run-dev install deps help
 
 # Default target
 all: lint test build
@@ -44,10 +44,15 @@ build-all:
 	@mkdir -p $(BINARY_DIR)
 	@for platform in $(PLATFORMS); do \
 		ext=""; [ "$${platform%/*}" = "windows" ] && ext=".exe"; \
-		GOOS=$${platform%/*} GOARCH=$${platform#*/} \
+		CGO_ENABLED=0 GOOS=$${platform%/*} GOARCH=$${platform#*/} \
 		$(GOBUILD) $(LDFLAGS) -o $(BINARY_DIR)/$(BINARY_NAME)-$${platform%/*}-$${platform#*/}$${ext} ./$(CMD_DIR); \
 		echo "Built: $(BINARY_DIR)/$(BINARY_NAME)-$${platform%/*}-$${platform#*/}$${ext}"; \
 	done
+
+## checksums: Write bin/checksums.txt (sha256) for the release binaries
+checksums:
+	@cd $(BINARY_DIR) && sha256sum $(BINARY_NAME)-* > checksums.txt
+	@echo "Wrote $(BINARY_DIR)/checksums.txt"
 
 ## build-linux: Build for Linux amd64
 build-linux:

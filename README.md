@@ -8,8 +8,9 @@
 [![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](#contributing)
 
 A Go-native, CLI web-application security scanner that combines **113
-context-aware native detectors**, **8 third-party tool integrations**
-(SQLMap, Dalfox, Commix, Ghauri, Nikto, WPScan, Nuclei, Tplmap) with
+context-aware native detectors**, **12 third-party tool integrations**
+(SQLMap, Dalfox, Commix, Ghauri, Nikto, WPScan, Tplmap, Arjun, Katana, gau,
+Feroxbuster, and an opt-in Nuclei binary) with
 **smart auto-dispatch**, a **Nuclei-compatible template engine with full
 protocol parity**, a **headless-browser pool** for DOM- and origin-aware
 checks, and a **native SAST engine** (secret scanning, SCA, config
@@ -123,16 +124,20 @@ gap:
   discovered by the auto-discovery pipeline are tested in the right
   transport, not silently shoved into the query string.
 
-vigil **runs Nuclei alongside** itself when the binary is on `PATH` —
-you do not have to choose between the two.
+vigil executes Nuclei-format templates with its **own native engine** (no
+Nuclei binary needed). The external `nuclei` binary is **off by default**;
+pass `--nuclei` to run it too. Findings from every engine are merged by
+canonical bug identity (vulnerability class + normalised URL + parameter),
+so the same bug found by a native detector, a template and sqlmap is
+reported once, with `metadata.detected_by` listing each engine.
 
 ---
 
 ## Quickstart
 
 ```sh
-# install
-go install -v github.com/TyrusRC/vigil/cmd/vigil@latest
+# install (Linux / macOS)
+curl -fsSL https://raw.githubusercontent.com/TyrusRC/vigil/main/install.sh | bash
 
 # scan — just give it a target, vigil handles the rest
 vigil scan https://example.com
@@ -145,11 +150,41 @@ vigil sast ./my-project
 
 ## Installation
 
-### `go install` (recommended)
+### One-line installer (Linux / macOS, recommended)
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/TyrusRC/vigil/main/install.sh | bash
+```
+
+Downloads the prebuilt binary for your OS and CPU from the latest GitHub
+release, verifies its SHA-256 checksum and installs it to `/usr/local/bin`
+(or `~/.local/bin` when that is not writable). If no release exists yet it
+falls back to `go install`. Pin a version with `VIGIL_VERSION=v1.2.3` or pick
+the directory with `VIGIL_INSTALL_DIR=...`.
+
+### Windows
+
+Download `vigil-windows-amd64.exe` (or `-arm64`) from the
+[releases page](https://github.com/TyrusRC/vigil/releases), check it against
+`checksums.txt`, and put it on your `PATH`.
+
+### `go install`
 
 ```sh
 go install -v github.com/TyrusRC/vigil/cmd/vigil@latest
 ```
+
+### Updating
+
+```sh
+vigil update           # download, verify and install the latest release
+vigil update --check   # only report whether a newer version exists
+```
+
+vigil also prints a one-line notice, at most once a day and only in an
+interactive terminal, when a newer release is out. Set `VIGIL_NO_UPDATE_CHECK=1`
+to turn that off. Release binaries are built by pushing a `v*` tag (see
+`.github/workflows/release.yml`).
 
 ### From source
 
@@ -329,7 +364,10 @@ unauthenticated.
 
 | Flag | Description |
 |---|---|
-| `--no-nuclei` | Skip the Nuclei binary even when it's on `PATH` |
+| `--skip LIST` | Turn off detector classes, comma-separated (`--skip csrf,cors`); `--list-detectors` shows the names |
+| `--speed slow\|normal\|fast` | One-word speed preset; `--rate` and `--request-timeout` override it |
+| `--max-cpu N` | CPU cores the scan may use (default: half). The scan also runs at low priority and pauses requests while machine CPU is above 85% (`--no-load-guard` disables; Linux and macOS) |
+| `--nuclei` | Also run the external Nuclei binary (off by default; the native template engine already runs Nuclei templates) |
 | `--nuclei-tags LIST` | Tag filter forwarded to Nuclei (`cve,rce`) |
 | `--nuclei-severity LIST` | Severity filter (`high,critical`) |
 
@@ -649,7 +687,7 @@ vigil ships 113 in-process detectors plus 8 external tool wrappers. The
 detectors discover — no manual tool selection needed.
 
 **Two modes run together:**
-- **Autonomous** — core tools (SQLMap, Dalfox, Nikto, Nuclei) always run
+- **Autonomous** — core tools (SQLMap, Dalfox, Nikto) always run (Nuclei only with `--nuclei`)
   at full strength with their own crawl and parameter mining. WPScan runs
   when WordPress is detected. Ghauri/Commix/Tplmap run in thorough mode.
 - **Focused** — when the native scanner confirms a vulnerability, the
@@ -660,7 +698,7 @@ detectors discover — no manual tool selection needed.
 | Tool | Status | Purpose | Dispatch |
 |---|---|---|---|
 | **Built-in template engine** | native | Nuclei-compatible: all protocols, unsafe-raw, pipeline, interactsh OOB, 20 headless actions | Always |
-| **Nuclei** | wrapped | Upstream community templates (15,000+) + DAST fuzzing (`-dast`) | Always (autonomous) |
+| **Nuclei** | wrapped, opt-in | Upstream community templates (15,000+) + DAST fuzzing (`-dast`) | Only with `--nuclei` |
 | **SQLMap** | wrapped | Deep SQLi with `--crawl --forms --smart` | Always + focused with `--dbms` hint |
 | **Dalfox** | wrapped | XSS scanning with param mining and DOM analysis | Always + focused with `--param` |
 | **Nikto** | wrapped | Web server misconfig, outdated software, sensitive files | Always (autonomous) |
@@ -723,7 +761,7 @@ vigil scan "$TARGET_URL" --format json,junit --output-dir report \
 
 | Capability | vigil | Nuclei | Burp Suite Pro | Acunetix |
 |---|:---:|:---:|:---:|:---:|
-| **Injection classes** | 113 native detectors + 8 tools | 20+ (template) | 15+ native | 52 PerScheme |
+| **Injection classes** | 113 native detectors + 12 tools | 20+ (template) | 15+ native | 52 PerScheme |
 | **Auth / access testing** | IDOR/BOLA, BAC, 403 bypass, JWT, OAuth, MFA, session lifecycle | Template-only | Extensions | Basic |
 | **Protocol attacks** | Smuggling, HTTP/2 desync, H/2 rapid-reset, H/3, race conditions | Partial | Good | Minimal |
 | **Client-side / DOM** | postMessage, CSPT taint, DOM clobber, XS-Leaks, prototype pollution | Partial | Good | Good (DeepScan) |
@@ -735,7 +773,7 @@ vigil scan "$TARGET_URL" --format json,junit --output-dir report \
 | **Smart defaults** | Zero-flag scanning, auto-detect API spec/SPA/tech | Manual config | Wizard | Profile-based |
 | **CI/CD** | SARIF, JUnit, GitLab, GitHub Action, baseline diff | Good | Plugin | Good |
 | **Authenticated scanning** | Form + headless login, session keepalive | Headers only | Macro recorder | LSR recorder |
-| **IAST** | Planned (taint markers + sink hooks) | None | None | AcuSensor |
+| **IAST** | Sink-confirmation sensors (PHP/Node/Python) via `vigil iast` | None | None | AcuSensor |
 | **Cost** | Free (Apache 2.0) | Free (MIT) | $449/yr | $4,495+/yr |
 
 ### Unique to vigil
@@ -785,12 +823,11 @@ flowchart LR
     Detection --> OOB[Interactsh OOB]
     Detection -->|injection candidates| Dispatcher[Smart Dispatcher]
     Scanner --> Templates[Nuclei template engine]
-    Dispatcher -->|autonomous| Tools[SQLMap · Dalfox · Nikto · Nuclei]
+    Dispatcher -->|autonomous| Tools[SQLMap · Dalfox · Nikto]
     Dispatcher -->|focused -p param --dbms| SQLMap[SQLMap / Ghauri]
     Dispatcher -->|focused -p param| Dalfox[Dalfox / Commix]
     Templates -->|HTTP · DNS · File · Headless · Workflow| HTTP
     Scanner --> Tools[External tools]
-    Tools --> NucleiBin[nuclei]
     Tools --> SQLMapBin[sqlmap]
     Detection --> Verify[Verification]
     Verify --> Haruspex[Haruspex AI triage]
@@ -925,18 +962,8 @@ Run `make check` locally before opening a PR.
   client-side route discovery for React/Angular/Vue applications
 - **Coverage tracking** — record every (endpoint, param, detector) tuple
   tested and surface untested areas in the coverage summary
-- **Additional tool integrations** — feroxbuster (directory fuzzing),
-  arjun (hidden param discovery), katana (advanced crawling)
 
 ### Planned
-- **IAST (Interactive Application Security Testing)** — lightweight
-  taint-marker sensor (PHP/Node/Python) that hooks sinks
-  (SQL_Query, Sys_Command, File_Open, URL_Open, Unserialize, etc.)
-  and confirms payloads reach dangerous functions. Raises confidence
-  from "medium" to "confirmed" when the marker reaches the sink.
-  Architecture: inject taint markers in DAST payloads → sensor in the
-  target app detects marker at sink → reports back via HTTP callback.
-  Not a full code-level IAST — a focused sink-confirmation layer.
 - **Proof-based scanning** — multi-round verification: DAST detection →
   replay confirmation → OOB callback → stored-XSS revisit → IAST
   sink confirmation. Each layer raises confidence.

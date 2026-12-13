@@ -1,0 +1,30 @@
+name: release
+
+# Publishing a tag like v1.2.3 builds every platform and creates a GitHub
+# release. install.sh and `vigil update` download from that release and verify
+# the files against checksums.txt.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Test
+        run: go test -short ./...
+      - name: Build all platforms
+        run: make build-all VERSION="${GITHUB_REF_NAME}"
+      - name: Checksums
+        run: make checksums
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release create "${GITHUB_REF_NAME}" bin/vigil-* bin/checksums.txt --generate-notes --title "${GITHUB_REF_NAME}"
