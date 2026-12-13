@@ -136,10 +136,24 @@ func TestDetector_containsMathResult(t *testing.T) {
 			want:     false,
 		},
 		{
-			name:     "result in both but count increased",
+			name:     "short result count up by one is noise",
 			body:     "49 and another 49",
 			expected: "49",
 			baseline: "49",
+			want:     false,
+		},
+		{
+			name:     "short result count up by three is evaluation",
+			body:     "49 49 49 49",
+			expected: "49",
+			baseline: "49",
+			want:     true,
+		},
+		{
+			name:     "long result count up by one is evaluation",
+			body:     "result 1234567 and 1234567",
+			expected: "1234567",
+			baseline: "1234567",
 			want:     true,
 		},
 		{

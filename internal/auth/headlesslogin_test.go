@@ -14,6 +14,7 @@ type fakePage struct {
 	cookies   map[string]string
 	evalRet   string
 	bodyText  string
+	href      string // returned for window.location.href; empty means "" (unknown)
 	navErr    error
 	evalErr   error
 }
@@ -30,6 +31,9 @@ func (p *fakePage) EvalJS(_ context.Context, expr string) (string, error) {
 	}
 	if strings.Contains(expr, "document.body") {
 		return p.bodyText, nil
+	}
+	if strings.Contains(expr, "window.location.href") {
+		return p.href, nil
 	}
 	return p.evalRet, nil
 }
@@ -95,6 +99,7 @@ func TestHeadlessLogin_Do_SuccessCheckFails(t *testing.T) {
 	page := &fakePage{
 		evalRet:  "ok",
 		bodyText: "Invalid username or password",
+		href:     "https://app.test/login", // still on the login page: not a redirect
 		cookies:  map[string]string{"session": "abc"},
 	}
 	h := HeadlessLogin{LoginURL: "https://app.test/login", Username: "a", Password: "b", Success: "Dashboard", WaitMillis: -1}
