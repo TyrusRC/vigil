@@ -176,7 +176,7 @@ func splitCSV(s string) []string {
 
 func printScanHeader(target string) {
 	if uitui.IsEnabled() {
-		uitui.Banner("1.0.0")
+		uitui.Banner(currentVersion())
 		uitui.Target(target)
 		fmt.Fprintln(os.Stderr)
 	} else {

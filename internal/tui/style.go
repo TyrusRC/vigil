@@ -62,6 +62,16 @@ func SeverityBadge(severity string) string {
 	}
 }
 
+// displayVersion renders a version as "v1.2.3" whether or not it already has
+// the "v", and leaves non-numeric values such as "dev" untouched.
+func displayVersion(version string) string {
+	v := strings.TrimPrefix(version, "v")
+	if v != "" && v[0] >= '0' && v[0] <= '9' {
+		return "v" + v
+	}
+	return version
+}
+
 // Banner prints the vigil startup banner.
 func Banner(version string) {
 	title := lipgloss.NewStyle().
@@ -69,7 +79,7 @@ func Banner(version string) {
 		Foreground(colorCyan).
 		Render("vigil")
 	subtitle := styleDim.Render("context-aware vulnerability scanner")
-	ver := styleDim.Render("v" + version)
+	ver := styleDim.Render(displayVersion(version))
 	fmt.Fprintf(os.Stderr, "\n  %s %s  %s\n\n", title, subtitle, ver)
 }
 
@@ -92,15 +102,15 @@ func SubPhase(msg string) {
 
 // FindingCard holds all data for an inline finding display.
 type FindingCard struct {
-	Idx       int
-	Severity  string
-	Type      string
-	URL       string
-	Param     string
-	Evidence  string
-	Request   string
-	Response  string
-	Verified  bool
+	Idx      int
+	Severity string
+	Type     string
+	URL      string
+	Param    string
+	Evidence string
+	Request  string
+	Response string
+	Verified bool
 }
 
 // FindingInline prints a single finding as a compact inline card.

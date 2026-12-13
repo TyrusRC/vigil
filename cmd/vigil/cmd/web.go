@@ -129,7 +129,7 @@ func runWeb(cmd *cobra.Command, _ []string) error {
 
 	mux, apiServer, err := buildWebMux(scanRunner{}, api.ServerConfig{
 		APIKey:        apiKey,
-		Version:       version,
+		Version:       currentVersion(),
 		ToolsProvider: webTools,
 		History:       history,
 	})

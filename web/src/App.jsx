@@ -71,7 +71,7 @@ export default function App() {
             )
           })}
         </div>
-        <div className="nav-foot">{version && <span className="nav-ver">v{version}</span>}</div>
+        <div className="nav-foot">{version && <span className="nav-ver">v{version.replace(/^v/, '')}</span>}</div>
       </nav>
 
       <div className="shell-main">

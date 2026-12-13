@@ -41,7 +41,7 @@ func runMCP(cmd *cobra.Command, _ []string) error {
 	// stdio is a local trust boundary (the agent spawned this process), so no
 	// API key gates it; ToolsProvider still reports host tool availability.
 	svc, err := buildAPIServer(scanRunner{}, mcpStateFile, api.ServerConfig{
-		Version:       version,
+		Version:       currentVersion(),
 		ToolsProvider: webTools,
 	})
 	if err != nil {
