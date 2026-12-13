@@ -370,7 +370,7 @@ func newForwardedHostFinding(target, via, attacker string) *core.Finding {
 		"to strip or normalize X-Forwarded-Host and Forwarded before they reach the origin, or require the origin to " +
 		"validate that the forwarded host matches an approved virtual host."
 	f.WithOWASPMapping(
-		[]string{"WSTG-INPV-20"},
+		[]string{"WSTG-INJT-20"},
 		[]string{"A05:2025"},
 		[]string{"CWE-20", "CWE-444"},
 	)
@@ -393,7 +393,7 @@ func newAbsoluteURIFinding(target, attacker string) *core.Finding {
 		"Host header when both are present, or to reject the request when they disagree. Ensure proxies and origins " +
 		"agree on the authoritative routing key for a given request."
 	f.WithOWASPMapping(
-		[]string{"WSTG-INPV-20"},
+		[]string{"WSTG-INJT-20"},
 		[]string{"A02:2025"},
 		[]string{"CWE-444", "CWE-20"},
 	)
@@ -416,7 +416,7 @@ func newCachePoisoningFinding(target, attacker string) *core.Finding {
 		"the cache edge so the origin never trusts user-controlled forwarding headers. Treat any header that " +
 		"influences response content but isn't keyed by the cache as a poisoning risk."
 	f.WithOWASPMapping(
-		[]string{"WSTG-INPV-20"},
+		[]string{"WSTG-INJT-20"},
 		[]string{"A05:2025", "A02:2025"},
 		[]string{"CWE-444", "CWE-20"},
 	)

@@ -509,7 +509,7 @@ func TestDetector_createFinding(t *testing.T) {
 			if finding.Tool != "ssti-detector" {
 				t.Error("Tool not set correctly")
 			}
-			if len(finding.WSTG) == 0 || finding.WSTG[0] != "WSTG-INPV-18" {
+			if len(finding.WSTG) == 0 || finding.WSTG[0] != "WSTG-INJT-18" {
 				t.Error("WSTG mapping not set correctly")
 			}
 			if len(finding.Top10) == 0 || finding.Top10[0] != "A05:2025" {
@@ -720,16 +720,16 @@ func TestFinding_OWASPMapping(t *testing.T) {
 
 	finding := detector.createFinding("https://example.com", "input", payload, resp, ssti.EngineJinja2)
 
-	// Verify WSTG-INPV-18 is included (Server-Side Template Injection)
+	// Verify WSTG-INJT-18 is included (Server-Side Template Injection)
 	foundWSTG := false
 	for _, w := range finding.WSTG {
-		if w == "WSTG-INPV-18" {
+		if w == "WSTG-INJT-18" {
 			foundWSTG = true
 			break
 		}
 	}
 	if !foundWSTG {
-		t.Error("WSTG-INPV-18 should be included in OWASP mapping")
+		t.Error("WSTG-INJT-18 should be included in OWASP mapping")
 	}
 
 	// Verify A03:2021 (Injection) is included

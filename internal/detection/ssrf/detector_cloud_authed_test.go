@@ -98,7 +98,7 @@ func TestDetector_ProbeIMDSv2(t *testing.T) {
 	if finding.Tool != "ssrf-cloud-advanced-detector" {
 		t.Errorf("Tool = %q, want ssrf-cloud-advanced-detector", finding.Tool)
 	}
-	if len(finding.WSTG) == 0 || finding.WSTG[0] != "WSTG-INPV-19" {
+	if len(finding.WSTG) == 0 || finding.WSTG[0] != "WSTG-INJT-19" {
 		t.Errorf("WSTG mapping missing/wrong: %v", finding.WSTG)
 	}
 	if len(finding.Top10) == 0 || finding.Top10[0] != "A01:2025" {
@@ -337,7 +337,7 @@ func TestDetector_ProbeInternalServices_Vault(t *testing.T) {
 		if f.Tool != "ssrf-cloud-advanced-detector" {
 			t.Errorf("Tool = %q (type=%s)", f.Tool, f.Type)
 		}
-		if len(f.WSTG) == 0 || f.WSTG[0] != "WSTG-INPV-19" {
+		if len(f.WSTG) == 0 || f.WSTG[0] != "WSTG-INJT-19" {
 			t.Errorf("WSTG missing/wrong for type=%s: %v", f.Type, f.WSTG)
 		}
 	}

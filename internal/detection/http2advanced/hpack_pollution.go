@@ -106,7 +106,7 @@ func buildHPACKPollutionFinding(target, host, marker string, leaked hpack.Header
 		host, marker, leaked.Name, leaked.Value)
 	f.Remediation = "Upgrade the HTTP/2 stack to a version that maintains per-stream HPACK decoder state (or, more precisely, applies the dynamic-table mutations from each HEADERS block atomically against a single connection-shared table without re-emitting prior entries on new streams). Audit the request pipeline for any code path that caches decoded HeaderFields between streams."
 	f.WithOWASPMapping(
-		[]string{"WSTG-INPV-12"},
+		[]string{"WSTG-INJT-12"},
 		[]string{"A02:2025"},
 		[]string{"CWE-400", "CWE-770"},
 	)

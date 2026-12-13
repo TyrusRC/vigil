@@ -305,25 +305,25 @@ func applyOWASPMapping(finding *core.Finding, strategyName string) {
 	switch strategyName {
 	case StrategyBlindXSS:
 		finding.WithOWASPMapping(
-			[]string{"WSTG-INPV-02"},
+			[]string{"WSTG-INJT-02"},
 			[]string{"A05:2025"},
 			[]string{"CWE-79"},
 		)
 	case StrategySecondOrderSQLi:
 		finding.WithOWASPMapping(
-			[]string{"WSTG-INPV-05"},
+			[]string{"WSTG-INJT-05"},
 			[]string{"A05:2025"},
 			[]string{"CWE-89"},
 		)
 	case StrategyLogInjection:
 		finding.WithOWASPMapping(
-			[]string{"WSTG-INPV-07"},
+			[]string{"WSTG-INJT-07"},
 			[]string{"A05:2025"},
 			[]string{"CWE-117"},
 		)
 	case StrategyJNDIHeaders:
 		finding.WithOWASPMapping(
-			[]string{"WSTG-INPV-11"},
+			[]string{"WSTG-INJT-11"},
 			[]string{"A03:2025"},
 			[]string{"CWE-917"},
 		)

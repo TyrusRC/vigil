@@ -153,7 +153,7 @@ func buildFinding(target string, alt alternativeParser, resp *vigilhttp.Response
 	finding.Evidence = fmt.Sprintf("Alternative: %s\nStatus: %d\nResponse length: %d", alt.contentType, resp.StatusCode, bodyLen)
 	finding.Remediation = "Pin the request parser to a single content-type per endpoint, or apply the same authentication / validation / rate-limit logic across every parser the route accepts. Reject unexpected content-types with 415."
 	finding.WithOWASPMapping(
-		[]string{"WSTG-INPV-12"},
+		[]string{"WSTG-INJT-12"},
 		[]string{"A02:2025"},
 		[]string{"CWE-436"},
 	)

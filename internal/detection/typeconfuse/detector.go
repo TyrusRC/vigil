@@ -109,7 +109,7 @@ func (d *Detector) Detect(ctx context.Context, targetURL string) (*Result, error
 					URL:       targetURL,
 					Parameter: p,
 					Evidence:  evidence,
-					WSTG:     []string{"WSTG-INPV-17"},
+					WSTG:     []string{"WSTG-INJT-17"},
 					APITop10: []string{"API8:2023"},
 				}
 				res.Findings = append(res.Findings, finding)

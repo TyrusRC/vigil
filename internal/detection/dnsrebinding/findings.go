@@ -38,7 +38,7 @@ func (d *Detector) toctouProbe(ctx context.Context, targetURL, ssrfParam, host s
 		"allowlist on the pinned address. Reject responses whose final remote IP differs " +
 		"from the validated one."
 	f.WithOWASPMapping(
-		[]string{"WSTG-INPV-19"},
+		[]string{"WSTG-INJT-19"},
 		[]string{"A01:2025"},
 		[]string{"CWE-918", "CWE-350"},
 	)
@@ -56,7 +56,7 @@ func (d *Detector) toctouInformationalFinding(targetURL, ssrfParam string) *core
 	f.Remediation = "If your application accepts user-supplied URLs, resolve the host once " +
 		"and reuse the resolved IP for the actual outbound request (DNS pinning)."
 	f.WithOWASPMapping(
-		[]string{"WSTG-INPV-19"},
+		[]string{"WSTG-INJT-19"},
 		[]string{"A01:2025"},
 		[]string{"CWE-918", "CWE-350"},
 	)
@@ -90,7 +90,7 @@ func (d *Detector) buildShortTTLFinding(targetURL, host string, r1, r2 []net.IPA
 		"address, and reuse it for the outbound request. Reject hostnames whose A-record " +
 		"contains private or loopback addresses."
 	f.WithOWASPMapping(
-		[]string{"WSTG-INPV-19"},
+		[]string{"WSTG-INJT-19"},
 		[]string{"A01:2025"},
 		[]string{"CWE-918", "CWE-350"},
 	)
@@ -117,7 +117,7 @@ func (d *Detector) buildAllowlistBypassFinding(targetURL, ssrfParam, hostname st
 		"resolved IP (rejecting RFC1918, loopback, link-local, and cloud-metadata ranges). " +
 		"Pin the resolved IP for the actual fetch to prevent rebinding."
 	f.WithOWASPMapping(
-		[]string{"WSTG-INPV-19"},
+		[]string{"WSTG-INJT-19"},
 		[]string{"A01:2025"},
 		[]string{"CWE-918", "CWE-350"},
 	)

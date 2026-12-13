@@ -27,7 +27,7 @@ func GetAllPayloads() []Payload {
 }
 
 // Standard email header injection payloads.
-// Source: OWASP WSTG-INPV-10, PayloadsAllTheThings
+// Source: OWASP WSTG-INJT-10, PayloadsAllTheThings
 var standardPayloads = []Payload{
 	{
 		Value:       "test@example.com\r\nCc: vigil@attacker.com",

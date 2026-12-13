@@ -9,7 +9,7 @@
 //   - Polyglot payloads for multiple contexts
 //   - WAF bypass techniques
 //   - DOM-based XSS detection support
-//   - OWASP framework mappings (WSTG-INPV-02, A03:2021, CWE-79)
+//   - OWASP framework mappings (WSTG-INJT-02, A03:2021, CWE-79)
 //
 // Usage:
 //

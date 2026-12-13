@@ -15,7 +15,7 @@
 // http.Client normalizes headers, making raw socket communication necessary.
 //
 // OWASP References:
-//   - WSTG-INPV-15: Testing for HTTP Request Smuggling
+//   - WSTG-INJT-15: Testing for HTTP Request Smuggling
 //   - CWE-444: Inconsistent Interpretation of HTTP Requests
 package smuggling
 
@@ -60,7 +60,7 @@ func (d *Detector) Description() string {
 // OWASPMapping returns the OWASP framework references for this vulnerability.
 func (d *Detector) OWASPMapping() OWASPMapping {
 	return OWASPMapping{
-		WSTG:     []string{"WSTG-INPV-15"},
+		WSTG:     []string{"WSTG-INJT-15"},
 		Top10:    []string{"A05:2025-Security Misconfiguration"},
 		APITop10: []string{"API8:2023-Security Misconfiguration"},
 		CWE:      []string{"CWE-444"},

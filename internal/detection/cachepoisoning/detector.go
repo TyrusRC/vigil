@@ -265,7 +265,7 @@ func (d *Detector) createFinding(target string, payload cachepoisoning.Payload, 
 		"Implement cache-control headers to restrict caching of sensitive responses."
 
 	finding.WithOWASPMapping(
-		[]string{"WSTG-INPV-17"},
+		[]string{"WSTG-INJT-17"},
 		[]string{"A02:2025"},
 		[]string{"CWE-444"},
 	)

@@ -85,7 +85,7 @@ func (d *Detector) CreateFinding(vulnType VulnerabilityType, url, description, e
 	finding.CWE = cwe
 
 	// Add OWASP WSTG mapping
-	finding.WSTG = []string{"WSTG-CONF-10", "WSTG-INPV-12"}
+	finding.WSTG = []string{"WSTG-APIT-99", "WSTG-INJT-12"}
 
 	return finding
 }

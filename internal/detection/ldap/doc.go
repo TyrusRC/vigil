@@ -11,7 +11,7 @@
 //   - WAF bypass techniques for filtered inputs
 //
 // OWASP mappings:
-//   - WSTG-INPV-06 (Testing for LDAP Injection)
+//   - WSTG-INJT-06 (Testing for LDAP Injection)
 //   - A03:2021 (Injection)
 //   - CWE-90 (Improper Neutralization of Special Elements Used in an LDAP Query)
 package ldap

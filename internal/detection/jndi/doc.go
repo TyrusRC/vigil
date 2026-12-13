@@ -12,7 +12,7 @@
 //   - WAF bypass techniques using obfuscated lookup strings
 //
 // OWASP mappings:
-//   - WSTG-INPV-11 (Testing for Code Injection)
+//   - WSTG-INJT-11 (Testing for Code Injection)
 //   - A06:2021 (Vulnerable and Outdated Components)
 //   - CWE-917 (Improper Neutralization of Special Elements Used in an Expression Language Statement)
 //   - CWE-502 (Deserialization of Untrusted Data)

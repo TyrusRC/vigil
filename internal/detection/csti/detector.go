@@ -181,7 +181,7 @@ func (d *Detector) createFinding(target, param string, payload csti.Payload, res
 		"Consider using frameworks that auto-escape template expressions."
 
 	finding.WithOWASPMapping(
-		[]string{"WSTG-CLNT-11"}, // Testing for Client-side Template Injection
+		[]string{"WSTG-CLNT-15"}, // Client-side Template Injection
 		[]string{"A05:2025"},     // Injection
 		[]string{"CWE-79"},       // Improper Neutralization of Input During Web Page Generation
 	)

@@ -221,7 +221,7 @@ func (c *Commix) ParseOutput(output, target string) *tools.ToolResult {
 		f.Description = fmt.Sprintf("Command injection in parameter '%s'", param)
 	}
 	f.WithOWASPMapping(
-		[]string{"WSTG-INPV-12"},
+		[]string{"WSTG-INJT-12"},
 		[]string{"A05:2025"},
 		[]string{"CWE-78"},
 	)

@@ -302,8 +302,8 @@ func TestDetector_OWASPMapping(t *testing.T) {
 
 	finding := result.Findings[0]
 
-	if len(finding.WSTG) == 0 || finding.WSTG[0] != "WSTG-INPV-14" {
-		t.Errorf("Expected WSTG-INPV-14 mapping, got %v", finding.WSTG)
+	if len(finding.WSTG) == 0 || finding.WSTG[0] != "WSTG-INJT-14" {
+		t.Errorf("Expected WSTG-INJT-14 mapping, got %v", finding.WSTG)
 	}
 
 	if len(finding.CWE) == 0 || finding.CWE[0] != "CWE-117" {

@@ -193,7 +193,7 @@ func (s *InternalScanner) checkGQLSSRF(ctx context.Context, ch chan<- *core.Find
 			finding.Description = fmt.Sprintf("SSRF in GraphQL %s '%s' — server fetches content from attacker-controlled URL", fieldType(f.isMut), f.name)
 			finding.Evidence = fmt.Sprintf("Internal (127.0.0.1): %d bytes\nExternal (192.0.2.1): %d bytes\nDelta: %+d bytes", len(r1), len(r2), lenDiff)
 			finding.Tool = "graphql-inject"
-			finding.WithOWASPMapping([]string{"WSTG-INPV-19"}, []string{"A10:2025"}, []string{"CWE-918"})
+			finding.WithOWASPMapping([]string{"WSTG-INJT-19"}, []string{"A10:2025"}, []string{"CWE-918"})
 			emit(ctx, ch, []*core.Finding{finding})
 		}
 	}
@@ -298,7 +298,7 @@ func emitGQLStoredXSS(ctx context.Context, ch chan<- *core.Finding, ep, mutName,
 	finding.Description = fmt.Sprintf("Stored Cross-Site Scripting via GraphQL mutation '%s' — payload reflected unescaped in '%s'", mutName, readSource)
 	finding.Evidence = fmt.Sprintf("Payload '%s' stored via mutation '%s', returned unescaped in '%s'", payload, mutName, readSource)
 	finding.Tool = "graphql-inject"
-	finding.WithOWASPMapping([]string{"WSTG-INPV-02"}, []string{"A07:2025"}, []string{"CWE-79"})
+	finding.WithOWASPMapping([]string{"WSTG-INJT-02"}, []string{"A07:2025"}, []string{"CWE-79"})
 	emit(ctx, ch, []*core.Finding{finding})
 }
 
@@ -368,7 +368,7 @@ func (s *InternalScanner) checkGQLDepthLimit(ctx context.Context, ch chan<- *cor
 		finding.Description = fmt.Sprintf("GraphQL endpoint processes batch queries without complexity limiting — 100 aliases of '%s' accepted in a single request", listField.name)
 		finding.Evidence = fmt.Sprintf("100 aliases of '%s', response: %d bytes, no complexity/rate rejection", listField.name, len(resp.Body))
 		finding.Tool = "graphql-inject"
-		finding.WithOWASPMapping([]string{"WSTG-APIT-08"}, []string{"A06:2025"}, []string{"CWE-770"})
+		finding.WithOWASPMapping([]string{"WSTG-APIT-99"}, []string{"A06:2025"}, []string{"CWE-770"})
 		emit(ctx, ch, []*core.Finding{finding})
 	}
 }
@@ -436,7 +436,7 @@ func (s *InternalScanner) checkGQLAuthCMDI(ctx context.Context, ch chan<- *core.
 				finding.Description = fmt.Sprintf("OS Command Injection in GraphQL %s '%s' with default credentials (%s:%s)", fieldType(f.isMut), f.name, c[0], c[1])
 				finding.Evidence = fmt.Sprintf("Credentials: %s:%s\nCommand: id\nOutput: uid= pattern detected in response (%d bytes)", c[0], c[1], len(r))
 				finding.Tool = "graphql-inject"
-				finding.WithOWASPMapping([]string{"WSTG-INPV-12"}, []string{"A05:2025"}, []string{"CWE-78"})
+				finding.WithOWASPMapping([]string{"WSTG-INJT-12"}, []string{"A05:2025"}, []string{"CWE-78"})
 				emit(ctx, ch, []*core.Finding{finding})
 				return
 			}

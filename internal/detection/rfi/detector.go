@@ -205,7 +205,7 @@ func (d *Detector) createFinding(target, param string, payload rfi.Payload, resp
 		"Implement proper input validation and sanitization."
 
 	finding.WithOWASPMapping(
-		[]string{"WSTG-INPV-11"}, // Testing for Code Injection
+		[]string{"WSTG-INJT-11"}, // Testing for Code Injection
 		[]string{"A05:2025"},     // Injection
 		[]string{"CWE-98"},       // Improper Control of Filename for Include
 	)

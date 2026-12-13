@@ -118,8 +118,8 @@ func TestDetectXSWNamespaceStripping_VulnSP(t *testing.T) {
 	if finding.Tool != "samlinj-xsw-detector" {
 		t.Errorf("tool: want samlinj-xsw-detector, got %s", finding.Tool)
 	}
-	if !containsAny(finding.WSTG, "WSTG-IDNT-08") {
-		t.Errorf("expected WSTG-IDNT-08 in %v", finding.WSTG)
+	if !containsAny(finding.WSTG, "WSTG-ATHN-12") {
+		t.Errorf("expected WSTG-ATHN-12 in %v", finding.WSTG)
 	}
 	if !containsAny(finding.Top10, "A07:2025") {
 		t.Errorf("expected A07:2025 in %v", finding.Top10)

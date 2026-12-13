@@ -279,7 +279,7 @@ func (d *Detector) buildCloudAuthedFinding(
 	f.Remediation = cloudAuthedRemediation
 
 	f.WithOWASPMapping(
-		[]string{"WSTG-INPV-19"},
+		[]string{"WSTG-INJT-19"},
 		[]string{"A01:2025"},
 		[]string{"CWE-918"},
 	)

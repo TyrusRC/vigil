@@ -206,7 +206,7 @@ func (d *Detector) createFinding(target, param string, payload domclobber.Payloa
 		"Implement DOMPurify or similar sanitization libraries with DOM clobbering protection."
 
 	finding.WithOWASPMapping(
-		[]string{"WSTG-CLNT-06"},
+		[]string{"WSTG-CLNT-16"},
 		[]string{"A05:2025"},
 		[]string{"CWE-79"},
 	)

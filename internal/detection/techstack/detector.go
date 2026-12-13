@@ -168,7 +168,7 @@ var securityImplications = map[string]*SecurityImplication{
 			"Test for LFI via php://filter",
 			"Test for RFI if allow_url_include is enabled",
 		},
-		WSTG: []string{"WSTG-INPV-05", "WSTG-INPV-11", "WSTG-INPV-12"},
+		WSTG: []string{"WSTG-INJT-05", "WSTG-INJT-11", "WSTG-INJT-12"},
 	},
 	"wordpress": {
 		Technology: "WordPress",
@@ -215,7 +215,7 @@ var securityImplications = map[string]*SecurityImplication{
 			"Check /nginx_status",
 			"Test for CRLF in redirects",
 		},
-		WSTG: []string{"WSTG-CONF-05", "WSTG-INPV-15"},
+		WSTG: []string{"WSTG-CONF-05", "WSTG-INJT-15"},
 	},
 	"jquery": {
 		Technology: "jQuery",
@@ -257,7 +257,7 @@ var securityImplications = map[string]*SecurityImplication{
 			"Test for SSRF in URL parameters",
 			"Check for command injection",
 		},
-		WSTG: []string{"WSTG-INPV-05", "WSTG-INPV-12", "WSTG-INPV-19"},
+		WSTG: []string{"WSTG-INJT-05", "WSTG-INJT-12", "WSTG-INJT-19"},
 	},
 	"spring": {
 		Technology: "Spring",
@@ -272,7 +272,7 @@ var securityImplications = map[string]*SecurityImplication{
 			"Test for SpEL injection",
 			"Test for mass assignment",
 		},
-		WSTG: []string{"WSTG-CONF-05", "WSTG-INPV-12"},
+		WSTG: []string{"WSTG-CONF-05", "WSTG-INJT-12"},
 	},
 	"laravel": {
 		Technology: "Laravel",
@@ -287,7 +287,7 @@ var securityImplications = map[string]*SecurityImplication{
 			"Test for deserialization in cookies",
 			"Check APP_KEY exposure",
 		},
-		WSTG: []string{"WSTG-CONF-05", "WSTG-INPV-05"},
+		WSTG: []string{"WSTG-CONF-05", "WSTG-INJT-05"},
 	},
 	"django": {
 		Technology: "Django",
@@ -302,7 +302,7 @@ var securityImplications = map[string]*SecurityImplication{
 			"Test /admin/ for default credentials",
 			"Test for SSTI",
 		},
-		WSTG: []string{"WSTG-CONF-05", "WSTG-INPV-18"},
+		WSTG: []string{"WSTG-CONF-05", "WSTG-INJT-18"},
 	},
 	"iis": {
 		Technology: "IIS",

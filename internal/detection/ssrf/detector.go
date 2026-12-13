@@ -409,7 +409,7 @@ func (d *Detector) createFinding(target, param string, payload ssrf.Payload, res
 
 	// OWASP mappings
 	finding.WithOWASPMapping(
-		[]string{"WSTG-INPV-19"}, // SSRF testing
+		[]string{"WSTG-INJT-19"}, // SSRF testing
 		[]string{"A01:2025"},     // Broken Access Control (SSRF folded into A01 in 2025)
 		[]string{"CWE-918"},      // SSRF
 	)

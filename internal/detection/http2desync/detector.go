@@ -246,7 +246,7 @@ func buildCL0Finding(target string) *core.Finding {
 	f.Evidence = "CL.0 + smuggled-body request took CL0Threshold longer than a clean baseline — backend is reading the body the frontend said wasn't there."
 	f.Remediation = "Configure the frontend proxy to drop or reject Content-Length: 0 requests that carry a body, or strip body bytes after CL bytes have been read. Where possible, enforce HTTP/2 end-to-end (no h1 backhop) so framing comes from frame headers rather than parsed CL values."
 	f.WithOWASPMapping(
-		[]string{"WSTG-INPV-15"},
+		[]string{"WSTG-INJT-15"},
 		[]string{"A05:2025"},
 		[]string{"CWE-444"},
 	)

@@ -215,7 +215,7 @@ func (t *Tplmap) ParseOutput(output, target string) *tools.ToolResult {
 	f.Description = fmt.Sprintf("SSTI confirmed in %s template engine, parameter '%s'", engine, param)
 	f.Tool = t.Name()
 	f.WithOWASPMapping(
-		[]string{"WSTG-INPV-18"},
+		[]string{"WSTG-INJT-18"},
 		[]string{"A05:2025"},
 		[]string{"CWE-1336"},
 	)

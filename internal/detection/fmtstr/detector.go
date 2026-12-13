@@ -1,4 +1,4 @@
-// Package fmtstr detects format-string injection (WSTG-INPV-13).
+// Package fmtstr detects format-string injection (WSTG-INJT-13).
 package fmtstr
 
 import (
@@ -75,7 +75,7 @@ func (d *Detector) Detect(ctx context.Context, target, param, method string) (*R
 						param, p.language, p.payload, m)
 					f.Evidence = p.payload
 					f.Tool = "fmtstr-detector"
-					f.WithOWASPMapping([]string{"WSTG-INPV-13"}, []string{"A05:2025"}, []string{"CWE-134"})
+					f.WithOWASPMapping([]string{"WSTG-INJT-13"}, []string{"A05:2025"}, []string{"CWE-134"})
 					result.Findings = append(result.Findings, f)
 					return result, nil
 				}
@@ -90,7 +90,7 @@ func (d *Detector) Detect(ctx context.Context, target, param, method string) (*R
 				param, p.language, p.payload, resp.StatusCode, baseline.StatusCode)
 			f.Evidence = p.payload
 			f.Tool = "fmtstr-detector"
-			f.WithOWASPMapping([]string{"WSTG-INPV-13"}, []string{"A05:2025"}, []string{"CWE-134"})
+			f.WithOWASPMapping([]string{"WSTG-INJT-13"}, []string{"A05:2025"}, []string{"CWE-134"})
 			result.Findings = append(result.Findings, f)
 			return result, nil
 		}
@@ -105,7 +105,7 @@ func (d *Detector) Detect(ctx context.Context, target, param, method string) (*R
 			f.Evidence = p.payload
 			f.Confidence = core.ConfidenceMedium
 			f.Tool = "fmtstr-detector"
-			f.WithOWASPMapping([]string{"WSTG-INPV-13"}, []string{"A05:2025"}, []string{"CWE-134"})
+			f.WithOWASPMapping([]string{"WSTG-INJT-13"}, []string{"A05:2025"}, []string{"CWE-134"})
 			result.Findings = append(result.Findings, f)
 			return result, nil
 		}

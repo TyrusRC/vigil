@@ -171,7 +171,7 @@ func (d *Detector) createFinding(target, param string, payload xpath.Payload, re
 		"Consider using XPath 2.0 with parameter binding support."
 
 	finding.WithOWASPMapping(
-		[]string{"WSTG-INPV-09"}, // Testing for XPath Injection
+		[]string{"WSTG-INJT-09"}, // Testing for XPath Injection
 		[]string{"A05:2025"},     // Injection
 		[]string{"CWE-643"},      // Improper Neutralization of Data within XPath Expressions
 	)

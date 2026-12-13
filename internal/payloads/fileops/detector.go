@@ -193,7 +193,7 @@ func (d *Detector) toFinding(target, paramName string, p Payload, marker string)
 		"https://owasp.org/www-community/attacks/Path_Traversal",
 	}
 	f = f.WithOWASPMapping(
-		[]string{"WSTG-INPV-11"},
+		[]string{"WSTG-INJT-11"},
 		[]string{"A01:2021"},
 		[]string{"CWE-22", "CWE-73"},
 	)

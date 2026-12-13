@@ -323,7 +323,7 @@ func (d *Detector) createFinding(target, header string, payload loginj.Payload, 
 		"Disable Log4j JNDI lookups if using Java-based logging."
 
 	finding.WithOWASPMapping(
-		[]string{"WSTG-INPV-14"},
+		[]string{"WSTG-INJT-14"},
 		[]string{"A09:2021"},
 		[]string{"CWE-117"},
 	)

@@ -11,7 +11,7 @@
 //   - WAF bypass techniques for filtered inputs
 //
 // OWASP mappings:
-//   - WSTG-INPV-11 (Testing for Code Injection)
+//   - WSTG-INJT-11 (Testing for Code Injection)
 //   - A03:2021 (Injection)
 //   - CWE-98 (Improper Control of Filename for Include/Require Statement)
 package rfi

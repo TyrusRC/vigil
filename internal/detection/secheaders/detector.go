@@ -241,8 +241,8 @@ func (d *Detector) createMissingHeaderFinding(check secheaders.HeaderCheck, targ
 
 	// OWASP mappings
 	finding.WithOWASPMapping(
-		[]string{"WSTG-CONF-05"}, // Test HTTP Methods
-		[]string{"A02:2025"},     // Security Misconfiguration
+		[]string{wstgForHeader(check.Name)},
+		[]string{"A02:2025"}, // Security Misconfiguration
 		check.CWE,
 	)
 
@@ -263,7 +263,7 @@ func (d *Detector) createInsecureHeaderFinding(check secheaders.HeaderCheck, val
 
 	// OWASP mappings
 	finding.WithOWASPMapping(
-		[]string{"WSTG-CONF-05"},
+		[]string{wstgForHeader(check.Name)},
 		[]string{"A02:2025"},
 		check.CWE,
 	)
@@ -357,4 +357,20 @@ func (d *Detector) calculateScore(result *DetectionResult) int {
 	}
 
 	return score
+}
+
+// wstgForHeader maps a response header to the WSTG test that covers it, so a
+// missing HSTS reports WSTG-CONF-07 and a weak CSP WSTG-CONF-12 rather than one
+// generic ID for every header.
+func wstgForHeader(name string) string {
+	switch strings.ToLower(name) {
+	case "strict-transport-security":
+		return "WSTG-CONF-07"
+	case "content-security-policy", "content-security-policy-report-only":
+		return "WSTG-CONF-12"
+	case "access-control-allow-origin":
+		return "WSTG-CLNT-07"
+	default:
+		return "WSTG-CONF-14" // other HTTP security header misconfigurations
+	}
 }

@@ -129,7 +129,7 @@ func buildFinding(target, kind, marker, body string, sev core.Severity) *core.Fi
 	finding.Evidence = fmt.Sprintf("Probe kind: %s\nMarker: %q\nResponse snippet: %s", kind, marker, preview)
 	finding.Remediation = "Disable XSLT processing if it isn't required. If it is, run it in a sandboxed processor (e.g. Saxon-HE with `setURIResolver` denying file://; Apache Xalan with the SecureProcessing feature). Reject any document() / system-property / extension-namespace constructs that arrive in user-supplied stylesheets."
 	finding.WithOWASPMapping(
-		[]string{"WSTG-INPV-11"},
+		[]string{"WSTG-INJT-11"},
 		[]string{"A05:2025"},
 		[]string{"CWE-91"},
 	)

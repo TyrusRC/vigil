@@ -10,7 +10,7 @@
 //   - WAF bypass techniques for filtered inputs
 //
 // OWASP mappings:
-//   - WSTG-INPV-15 (Testing for HTTP Splitting/Smuggling)
+//   - WSTG-INJT-15 (Testing for HTTP Splitting/Smuggling)
 //   - A03:2021 (Injection)
 //   - CWE-113 (Improper Neutralization of CRLF Sequences in HTTP Headers)
 package headerinj

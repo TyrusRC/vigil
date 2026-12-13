@@ -23,7 +23,7 @@
 // normalizes headers in ways that defeat desync testing.
 //
 // OWASP mappings:
-//   - WSTG-INPV-15 (Testing for HTTP Request Smuggling)
+//   - WSTG-INJT-15 (Testing for HTTP Request Smuggling)
 //   - A05:2025 (Security Misconfiguration)
 //   - CWE-444 (Inconsistent Interpretation of HTTP Requests)
 package http2desync

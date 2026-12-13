@@ -178,7 +178,7 @@ func (d *Detector) createFinding(target, param string, payload ldap.Payload, res
 		"Apply the principle of least privilege to LDAP service accounts."
 
 	finding.WithOWASPMapping(
-		[]string{"WSTG-INPV-06"}, // Testing for LDAP Injection
+		[]string{"WSTG-INJT-06"}, // Testing for LDAP Injection
 		[]string{"A05:2025"},     // Injection
 		[]string{"CWE-90"},       // Improper Neutralization of Special Elements in LDAP Query
 	)

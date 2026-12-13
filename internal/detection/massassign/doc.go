@@ -16,7 +16,7 @@
 //   - Status code change detection
 //
 // OWASP mappings:
-//   - WSTG-INPV-20 (Testing for Mass Assignment)
+//   - WSTG-INJT-20 (Testing for Mass Assignment)
 //   - A01:2023-API (Broken Object Level Authorization)
 //   - CWE-915 (Improperly Controlled Modification of Dynamically-Determined Object Attributes)
 package massassign

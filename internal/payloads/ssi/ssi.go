@@ -27,7 +27,7 @@ func GetAllPayloads() []Payload {
 }
 
 // Standard SSI injection payloads.
-// Source: OWASP WSTG-INPV-08, PayloadsAllTheThings
+// Source: OWASP WSTG-INJT-08, PayloadsAllTheThings
 var standardPayloads = []Payload{
 	{
 		Value:       `<!--#exec cmd="echo vigil_ssi_test"-->`,

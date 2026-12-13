@@ -80,7 +80,7 @@ func buildProtoPollutionFinding(targetURL string, v protopollution.PollutionVect
 		"https://portswigger.net/web-security/prototype-pollution/client-side",
 	}
 	finding.WithOWASPMapping(
-		[]string{"WSTG-CLNT-13"},
+		[]string{"WSTG-INJT-22"},
 		[]string{"A08:2025"},
 		[]string{"CWE-1321"},
 	)

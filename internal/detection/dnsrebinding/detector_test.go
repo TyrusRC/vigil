@@ -120,7 +120,7 @@ func TestDetectShortTTLMultiIP_MixedScope(t *testing.T) {
 	if f.Tool != "dnsrebinding-detector" {
 		t.Errorf("expected tool=dnsrebinding-detector, got %s", f.Tool)
 	}
-	if len(f.WSTG) == 0 || f.WSTG[0] != "WSTG-INPV-19" {
+	if len(f.WSTG) == 0 || f.WSTG[0] != "WSTG-INJT-19" {
 		t.Errorf("missing WSTG mapping: %+v", f.WSTG)
 	}
 	if len(f.Top10) == 0 || f.Top10[0] != "A01:2025" {

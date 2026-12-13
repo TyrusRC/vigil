@@ -180,7 +180,7 @@ func (d *Detector) discoveryFinding(target string, r *DetectionResult) *core.Fin
 		"https://datatracker.ietf.org/doc/html/rfc9114",
 	}
 	f = f.WithOWASPMapping(
-		[]string{"WSTG-INPV-15"},
+		[]string{"WSTG-INJT-15"},
 		[]string{"A05:2021"},
 		[]string{"CWE-444"},
 	)
@@ -201,7 +201,7 @@ func (d *Detector) upstreamFinding(target string, r *DetectionResult) *core.Find
 		"https://nvd.nist.gov/vuln/search?form_type=Basic&query=quic+desync",
 	}
 	f = f.WithOWASPMapping(
-		[]string{"WSTG-INPV-15"},
+		[]string{"WSTG-INJT-15"},
 		[]string{"A06:2021"},
 		[]string{"CWE-444"},
 	)

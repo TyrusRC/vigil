@@ -11,7 +11,7 @@
 //   - WAF bypass techniques for filtered inputs
 //
 // OWASP mappings:
-//   - WSTG-INPV-09 (Testing for XPath Injection)
+//   - WSTG-INJT-09 (Testing for XPath Injection)
 //   - A03:2021 (Injection)
 //   - CWE-643 (Improper Neutralization of Data Within XPath Expressions)
 package xpath

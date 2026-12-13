@@ -262,7 +262,7 @@ func (d *Detector) createFinding(target, injPoint, injType, payload string, resp
 	}
 
 	finding.WithOWASPMapping(
-		[]string{"WSTG-INPV-11"},       // Testing for Code Injection
+		[]string{"WSTG-INJT-11"},       // Testing for Code Injection
 		[]string{"A03:2025"},           // Vulnerable and Outdated Components
 		[]string{"CWE-917", "CWE-502"}, // Expression Language Injection, Deserialization
 	)

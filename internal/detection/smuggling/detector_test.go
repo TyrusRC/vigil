@@ -50,13 +50,13 @@ func TestDetector_OWASPMapping(t *testing.T) {
 	// Verify specific mappings
 	foundWSTG := false
 	for _, w := range mapping.WSTG {
-		if w == "WSTG-INPV-15" {
+		if w == "WSTG-INJT-15" {
 			foundWSTG = true
 			break
 		}
 	}
 	if !foundWSTG {
-		t.Error("Expected WSTG-INPV-15 in WSTG mapping")
+		t.Error("Expected WSTG-INJT-15 in WSTG mapping")
 	}
 
 	foundCWE := false

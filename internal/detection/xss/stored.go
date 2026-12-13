@@ -269,7 +269,7 @@ func (d *StoredDetector) confirmXSS(ctx context.Context, hits []reflectionHit, m
 				finding.Response = body
 
 				finding.WithOWASPMapping(
-					[]string{"WSTG-INPV-02"},
+					[]string{"WSTG-INJT-02"},
 					[]string{"A03:2021"},
 					[]string{"CWE-79"},
 				)

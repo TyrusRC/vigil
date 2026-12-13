@@ -62,7 +62,7 @@
           "header": "Host",
           "example": "Host: INJECT_HERE",
           "affected_vulns": ["host_header_injection", "ssrf", "cache_poisoning", "password_reset_poisoning", "open_redirect"],
-          "wstg": "WSTG-INPV-17"
+          "wstg": "WSTG-INJT-17"
         },
         {
           "name": "Referer",

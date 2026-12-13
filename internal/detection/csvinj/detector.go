@@ -218,7 +218,7 @@ func (d *Detector) createFinding(target, param string, payload formulaPayload, r
 		"Consider using a safe CSV library that handles escaping automatically."
 
 	finding.WithOWASPMapping(
-		[]string{"WSTG-INPV-15"},
+		[]string{"WSTG-INJT-21"},
 		[]string{"A03:2021"},
 		[]string{"CWE-1236"},
 	)

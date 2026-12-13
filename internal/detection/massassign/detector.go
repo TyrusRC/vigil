@@ -287,7 +287,7 @@ func (d *Detector) createFinding(target string, payload massassign.Payload, resp
 		"Review framework documentation for mass assignment protection features."
 
 	finding.WithOWASPMapping(
-		[]string{"WSTG-INPV-20"},
+		[]string{"WSTG-INJT-20"},
 		[]string{"A01:2023-API"},
 		[]string{"CWE-915"},
 	)

@@ -288,7 +288,7 @@ func (d *Detector) xswFinding(target, title, kind string, severity core.Severity
 	finding.Evidence = "Variant: " + kind + "\nSP did not reject the wrapped/duplicate assertion."
 	finding.Remediation = "Use a SAML library that (a) validates the XML signature reference resolves to the SAME element subtree from which attributes are read, (b) rejects documents with duplicate xml:id values, (c) requires xmlns declarations to be present on wrapped elements, and (d) returns a uniform error for every malformed/undecryptable response."
 	finding.WithOWASPMapping(
-		[]string{"WSTG-IDNT-08"},
+		[]string{"WSTG-ATHN-12"},
 		[]string{"A07:2025"},
 		[]string{"CWE-347"},
 	)

@@ -255,7 +255,7 @@ func buildFinding(technique, target string) *core.Finding {
 	f.Evidence = "paired-request differential — baseline and " + technique + " probe diverged in body or status"
 	f.Remediation = "Align the cache-key parser and the application parser. Prefer keying on the fully-decoded canonical URL, configure the application to reject duplicate-parameter forms (or pick the same occurrence the cache uses), and disable semicolon-as-separator parsing on backends behind a CDN."
 	f.WithOWASPMapping(
-		[]string{"WSTG-INPV-15"},
+		[]string{"WSTG-INJT-15"},
 		[]string{"A05:2025"},
 		[]string{"CWE-444"},
 	)

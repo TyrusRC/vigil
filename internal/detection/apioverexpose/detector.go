@@ -131,7 +131,7 @@ func (d *Detector) Detect(ctx context.Context, targetURL string) (*Result, error
 			len(detailFieldNames)-listFields, sensitiveExtras),
 		URL:      targetURL,
 		Evidence: evidence,
-		WSTG:     []string{"WSTG-CONF-06"},
+		WSTG:     []string{"WSTG-APIT-03"},
 		APITop10: []string{"API3:2023"},
 	}
 	res.Findings = append(res.Findings, finding)

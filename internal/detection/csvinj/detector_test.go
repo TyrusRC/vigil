@@ -389,8 +389,8 @@ func TestDetector_createFinding(t *testing.T) {
 	if finding.Remediation == "" {
 		t.Error("Expected non-empty Remediation")
 	}
-	if len(finding.WSTG) == 0 || finding.WSTG[0] != "WSTG-INPV-15" {
-		t.Error("Expected WSTG-INPV-15 mapping")
+	if len(finding.WSTG) == 0 || finding.WSTG[0] != "WSTG-INJT-21" {
+		t.Error("Expected WSTG-INJT-21 mapping")
 	}
 	if len(finding.Top10) == 0 || finding.Top10[0] != "A03:2021" {
 		t.Error("Expected A03:2021 mapping")

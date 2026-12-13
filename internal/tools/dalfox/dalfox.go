@@ -298,7 +298,7 @@ func (d *Dalfox) resultToFinding(dr dalfoxResult, target string) *core.Finding {
 	finding.Description = desc
 
 	finding.WithOWASPMapping(
-		[]string{"WSTG-INPV-01", "WSTG-INPV-02"},
+		[]string{"WSTG-INJT-01", "WSTG-INJT-02"},
 		[]string{"A05:2025"},
 		[]string{"CWE-79"},
 	)

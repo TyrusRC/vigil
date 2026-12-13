@@ -252,7 +252,7 @@ func (g *Ghauri) extractFindings(output, target string) []*core.Finding {
 			f.Evidence = payload
 			f.Tool = g.Name()
 			f.WithOWASPMapping(
-				[]string{"WSTG-INPV-05"},
+				[]string{"WSTG-INJT-05"},
 				[]string{"A05:2025"},
 				[]string{"CWE-89"},
 			)
@@ -266,7 +266,7 @@ func (g *Ghauri) extractFindings(output, target string) []*core.Finding {
 		f.Description = "SQL Injection vulnerability detected"
 		f.Tool = g.Name()
 		f.WithOWASPMapping(
-			[]string{"WSTG-INPV-05"},
+			[]string{"WSTG-INJT-05"},
 			[]string{"A05:2025"},
 			[]string{"CWE-89"},
 		)

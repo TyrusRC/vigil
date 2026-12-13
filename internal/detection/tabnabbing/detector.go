@@ -135,7 +135,7 @@ func buildFinding(targetURL, href string) *core.Finding {
 	finding.Evidence = "Offending href: " + href + "\nMissing rel attribute: noopener / noreferrer"
 	finding.Remediation = "Add `rel=\"noopener noreferrer\"` to every `<a target=\"_blank\">` link. Modern browsers default-imply noopener but older tabs and embedded webviews do not."
 	finding.WithOWASPMapping(
-		[]string{"WSTG-CLNT-13"},
+		[]string{"WSTG-CLNT-14"},
 		[]string{"A02:2025"},
 		[]string{"CWE-1022"},
 	)

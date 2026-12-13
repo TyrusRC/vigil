@@ -249,19 +249,19 @@ var allPayloads = []Payload{
 		InjectedHeader: "Content-Type",
 	},
 
-	// WSTG-INPV-16: HTTP response splitting — full second-response injection
+	// WSTG-INJT-16: HTTP response splitting — full second-response injection
 	{
 		Value:          "%0d%0aHTTP/1.1%20200%20OK%0d%0aContent-Type:text/html%0d%0a%0d%0aSplitResponse",
 		InjectionType:  InjectionResponseSplit,
 		EncodingType:   EncodingURL,
-		Description:    "Full HTTP response split (WSTG-INPV-16)",
+		Description:    "Full HTTP response split (WSTG-INJT-16)",
 		InjectedHeader: "",
 	},
 	{
 		Value:          "%0d%0aHTTP/1.1%20200%20OK%0d%0aContent-Length:13%0d%0a%0d%0aSplitResponse",
 		InjectionType:  InjectionResponseSplit,
 		EncodingType:   EncodingURL,
-		Description:    "HTTP response split with Content-Length (WSTG-INPV-16)",
+		Description:    "HTTP response split with Content-Length (WSTG-INJT-16)",
 		InjectedHeader: "",
 	},
 

@@ -413,7 +413,7 @@ func (d *Detector) createFinding(target string, origin testOrigin, corsResult *c
 
 	// OWASP mappings
 	finding.WithOWASPMapping(
-		[]string{"WSTG-CONF-07"}, // Test Cross Origin Resource Sharing (not exact but closest)
+		[]string{"WSTG-CLNT-07"}, // Cross Origin Resource Sharing
 		[]string{"A02:2025"},     // Security Misconfiguration
 		[]string{"CWE-942"},      // Permissive CORS Policy
 	)
@@ -447,7 +447,7 @@ func (d *Detector) createPreflightFinding(target string, corsResult *corsTestRes
 		"Limit the allowed methods and headers to only those required by the application."
 
 	finding.WithOWASPMapping(
-		[]string{"WSTG-CONF-07"},
+		[]string{"WSTG-CLNT-07"},
 		[]string{"A02:2025"},
 		[]string{"CWE-942"},
 	)

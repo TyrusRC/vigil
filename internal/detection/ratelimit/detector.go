@@ -173,7 +173,7 @@ func buildFinding(targetURL string, u *url.URL, statuses []int) *core.Finding {
 	)
 	finding.Remediation = "Apply per-IP and per-user rate limits at the edge or application layer. Authentication, password-reset, signup, and checkout flows in particular should ship with strict short-window limits and CAPTCHA or PoW for high-volume callers."
 	finding.WithOWASPMapping(
-		[]string{"WSTG-BUSL-04"},
+		[]string{"WSTG-BUSL-05"},
 		[]string{"A06:2025"},
 		[]string{"CWE-770"},
 	)

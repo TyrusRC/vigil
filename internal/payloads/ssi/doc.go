@@ -5,6 +5,6 @@
 // should be rejected or sanitized by secure applications.
 //
 // OWASP mappings:
-//   - WSTG-INPV-08 (Testing for SSI Injection)
+//   - WSTG-INJT-08 (Testing for SSI Injection)
 //   - CWE-97 (Improper Neutralization of Server-Side Includes Within a Web Page)
 package ssi

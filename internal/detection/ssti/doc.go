@@ -24,7 +24,7 @@
 //   - RCE verification (command execution output)
 //
 // OWASP mapping:
-//   - WSTG-INPV-18 (Testing for Server-side Template Injection)
+//   - WSTG-INJT-18 (Testing for Server-side Template Injection)
 //   - A03:2021 (Injection)
 //   - CWE-94 (Improper Control of Generation of Code)
 //   - CWE-1336 (Improper Neutralization of Special Elements Used in a Template Engine)

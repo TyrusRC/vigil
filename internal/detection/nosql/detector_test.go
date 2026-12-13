@@ -402,8 +402,8 @@ func TestDetector_OWASPMapping(t *testing.T) {
 	finding := result.Findings[0]
 
 	// Check WSTG mapping
-	if len(finding.WSTG) == 0 || finding.WSTG[0] != "WSTG-INPV-05" {
-		t.Errorf("Expected WSTG-INPV-05 mapping, got %v", finding.WSTG)
+	if len(finding.WSTG) == 0 || finding.WSTG[0] != "WSTG-INJT-05" {
+		t.Errorf("Expected WSTG-INJT-05 mapping, got %v", finding.WSTG)
 	}
 
 	// Check Top10 mapping

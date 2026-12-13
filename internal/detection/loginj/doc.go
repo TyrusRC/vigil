@@ -16,7 +16,7 @@
 //   - Log4j JNDI lookup detection
 //
 // OWASP mappings:
-//   - WSTG-INPV-14 (Testing for Log Injection)
+//   - WSTG-INJT-14 (Testing for Log Injection)
 //   - A09:2021 (Security Logging and Monitoring Failures)
 //   - CWE-117 (Improper Output Neutralization for Logs)
 package loginj

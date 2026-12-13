@@ -42,7 +42,7 @@ func (d *Detector) createFinding(target, param string, payload nosql.Payload, re
 		"Apply least privilege principle for database users."
 
 	finding.WithOWASPMapping(
-		[]string{"WSTG-INPV-05"}, // Testing for NoSQL Injection
+		[]string{"WSTG-INJT-05"}, // Testing for NoSQL Injection
 		[]string{"A05:2025"},     // Injection
 		[]string{"CWE-943"},      // Improper Neutralization of Special Elements in Data Query Logic
 	)

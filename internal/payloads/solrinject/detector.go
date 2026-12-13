@@ -203,7 +203,7 @@ func (d *Detector) toFinding(target, paramName string, p Payload, marker string,
 		"https://hackerone.com/reports/297478",
 	}
 	f = f.WithOWASPMapping(
-		[]string{"WSTG-INPV-12"},
+		[]string{"WSTG-INJT-12"},
 		[]string{"A03:2021"},
 		[]string{"CWE-74"},
 	)

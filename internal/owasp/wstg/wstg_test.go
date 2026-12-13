@@ -9,9 +9,9 @@ func TestGetTestCase(t *testing.T) {
 		id       string
 		expected bool
 	}{
-		{"WSTG-INPV-05", true},
-		{"WSTG-INPV-01", true},
-		{"WSTG-INPV-12", true},
+		{"WSTG-INJT-05", true},
+		{"WSTG-INJT-01", true},
+		{"WSTG-INJT-12", true},
 		{"WSTG-INVALID", false},
 		{"", false},
 	}
@@ -30,13 +30,13 @@ func TestGetTestCase(t *testing.T) {
 }
 
 func TestGetTestCase_Fields(t *testing.T) {
-	tc := GetTestCase("WSTG-INPV-05")
+	tc := GetTestCase("WSTG-INJT-05")
 	if tc == nil {
 		t.Fatal("Expected non-nil test case")
 	}
 
-	if tc.ID != "WSTG-INPV-05" {
-		t.Errorf("Expected ID 'WSTG-INPV-05', got '%s'", tc.ID)
+	if tc.ID != "WSTG-INJT-05" {
+		t.Errorf("Expected ID 'WSTG-INJT-05', got '%s'", tc.ID)
 	}
 	if tc.Name == "" {
 		t.Error("Expected non-empty name")
@@ -99,12 +99,12 @@ func TestGetWSTGForVulnerability(t *testing.T) {
 		vulnType string
 		expected []string
 	}{
-		{"SQL Injection", []string{"WSTG-INPV-05"}},
-		{"XSS", []string{"WSTG-INPV-01", "WSTG-INPV-02"}},
-		{"Command Injection", []string{"WSTG-INPV-12"}},
-		{"SSRF", []string{"WSTG-INPV-19"}},
-		{"LFI", []string{"WSTG-INPV-11"}},
-		{"XXE", []string{"WSTG-INPV-07"}},
+		{"SQL Injection", []string{"WSTG-INJT-05"}},
+		{"XSS", []string{"WSTG-INJT-01", "WSTG-INJT-02"}},
+		{"Command Injection", []string{"WSTG-INJT-12"}},
+		{"SSRF", []string{"WSTG-INJT-19"}},
+		{"LFI", []string{"WSTG-INJT-11"}},
+		{"XXE", []string{"WSTG-INJT-07"}},
 		{"Unknown Vuln Type", nil},
 	}
 
@@ -183,16 +183,16 @@ func TestNewCoverageReport(t *testing.T) {
 func TestCoverageReport_AddFinding(t *testing.T) {
 	report := NewCoverageReport()
 
-	report.AddFinding("WSTG-INPV-05")
-	if report.Findings["WSTG-INPV-05"] != 1 {
+	report.AddFinding("WSTG-INJT-05")
+	if report.Findings["WSTG-INJT-05"] != 1 {
 		t.Error("Expected finding count to be 1")
 	}
 	if report.TestedCount != 1 {
 		t.Error("Expected tested count to be 1")
 	}
 
-	report.AddFinding("WSTG-INPV-05")
-	if report.Findings["WSTG-INPV-05"] != 2 {
+	report.AddFinding("WSTG-INJT-05")
+	if report.Findings["WSTG-INJT-05"] != 2 {
 		t.Error("Expected finding count to be 2")
 	}
 	// TestedCount should still be 1 (same test case)
@@ -201,8 +201,8 @@ func TestCoverageReport_AddFinding(t *testing.T) {
 func TestCoverageReport_CalculateCoverage(t *testing.T) {
 	report := NewCoverageReport()
 
-	report.AddFinding("WSTG-INPV-05")
-	report.AddFinding("WSTG-INPV-01")
+	report.AddFinding("WSTG-INJT-05")
+	report.AddFinding("WSTG-INJT-01")
 	report.CalculateCoverage()
 
 	inpvCoverage, ok := report.Categories[CategoryInputVal]

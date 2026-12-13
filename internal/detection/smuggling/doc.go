@@ -39,7 +39,7 @@
 //
 // # OWASP References
 //
-//   - WSTG-INPV-15: Testing for HTTP Request Smuggling
+//   - WSTG-INJT-15: Testing for HTTP Request Smuggling
 //   - CWE-444: Inconsistent Interpretation of HTTP Requests
 //   - A05:2021: Security Misconfiguration
 //

@@ -209,7 +209,7 @@ func (d *Detector) toFinding(target, paramName string, p Payload, marker string)
 		"https://portswigger.net/research/argument-injection-vectors",
 	}
 	f = f.WithOWASPMapping(
-		[]string{"WSTG-INPV-12"},
+		[]string{"WSTG-INJT-12"},
 		[]string{"A03:2021"},
 		[]string{"CWE-88"},
 	)

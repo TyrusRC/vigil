@@ -407,7 +407,7 @@ func buildIncrementalDeliveryFinding(target string) *core.Finding {
 		"https://portswigger.net/research/graphql-incremental-delivery-side-channels",
 	}
 	f.WithOWASPMapping(
-		[]string{"WSTG-INPV-12"},
+		[]string{"WSTG-INJT-12"},
 		[]string{"A01:2021"},
 		[]string{"CWE-200"},
 	)
@@ -456,7 +456,7 @@ func buildFederationEntitiesFinding(target string) *core.Finding {
 		"https://www.apollographql.com/docs/federation/subgraph-spec/",
 	}
 	f.WithOWASPMapping(
-		[]string{"WSTG-INPV-12"},
+		[]string{"WSTG-INJT-12"},
 		[]string{"A01:2021"},
 		[]string{"CWE-863"},
 	)

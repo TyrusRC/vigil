@@ -225,7 +225,7 @@ func (d *Detector) createFinding(target, originalMethod, bypassMethod string, ba
 		"Disable unnecessary HTTP methods (TRACE, OPTIONS) in production."
 
 	finding.WithOWASPMapping(
-		[]string{"WSTG-INPV-03"},
+		[]string{"WSTG-INJT-03"},
 		[]string{"A01:2021"},
 		[]string{"CWE-650"},
 	)
@@ -260,7 +260,7 @@ func (d *Detector) createOverrideFinding(target, originalMethod, header, overrid
 		}, " ")
 
 	finding.WithOWASPMapping(
-		[]string{"WSTG-INPV-03"},
+		[]string{"WSTG-INJT-03"},
 		[]string{"A01:2021"},
 		[]string{"CWE-650"},
 	)

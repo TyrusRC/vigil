@@ -415,7 +415,7 @@ func (d *Detector) createFinding(target, param string, payload xss.Payload, resp
 
 	// OWASP mappings
 	finding.WithOWASPMapping(
-		[]string{"WSTG-INPV-02"}, // XSS testing
+		[]string{"WSTG-INJT-02"}, // XSS testing
 		[]string{"A05:2025"},     // Injection
 		[]string{"CWE-79"},       // XSS
 	)

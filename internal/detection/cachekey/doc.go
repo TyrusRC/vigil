@@ -33,7 +33,7 @@
 // precondition, leaving exploitability to the analyst.
 //
 // OWASP mappings:
-//   - WSTG-INPV-15 (HTTP request smuggling / parser divergence family)
+//   - WSTG-INJT-15 (HTTP request smuggling / parser divergence family)
 //   - A05:2025 (Security Misconfiguration)
 //   - CWE-444 (Inconsistent Interpretation of HTTP Requests)
 package cachekey

@@ -215,7 +215,7 @@ func (d *Detector) toFinding(target, paramName string, p Payload, marker string,
 		"https://portswigger.net/research/exploiting-spring-boot-actuators",
 	}
 	f = f.WithOWASPMapping(
-		[]string{"WSTG-INPV-11"},
+		[]string{"WSTG-INJT-11"},
 		[]string{"A03:2021"},
 		[]string{"CWE-470"},
 	)

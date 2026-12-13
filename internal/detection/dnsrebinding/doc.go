@@ -12,5 +12,5 @@
 //   - An optional TOCTOU window probe against a configured rebinding test
 //     host the operator has spun up themselves.
 //
-// Findings map to WSTG-INPV-19 (SSRF), A10:2025 and CWE-918/CWE-350.
+// Findings map to WSTG-INJT-19 (SSRF), A10:2025 and CWE-918/CWE-350.
 package dnsrebinding

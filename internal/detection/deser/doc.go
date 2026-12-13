@@ -16,7 +16,7 @@
 //   - Status code differential analysis
 //
 // OWASP mappings:
-//   - WSTG-INPV-11 (Testing for Deserialization)
+//   - WSTG-INJT-11 (Testing for Deserialization)
 //   - A08:2021 (Software and Data Integrity Failures)
 //   - CWE-502 (Deserialization of Untrusted Data)
 package deser

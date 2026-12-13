@@ -220,7 +220,7 @@ func buildFinding(targetURL string, h hit, alsoUnauth bool) *core.Finding {
 		h.Path, h.Pattern.Name, h.SnippetV)
 	finding.Remediation = "Remove sensitive fields from the response or hash/redact them server-side. If the field is needed for a privileged client, return it only behind an explicit authorization check."
 	finding.WithOWASPMapping(
-		[]string{"WSTG-INPV-12"},
+		[]string{"WSTG-INJT-12"},
 		[]string{"A01:2025"},
 		[]string{"CWE-200"},
 	)

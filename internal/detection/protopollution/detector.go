@@ -198,7 +198,7 @@ func (d *Detector) createFinding(target, param string, payload protopollution.Pa
 		"Avoid recursive merge functions that do not filter prototype properties."
 
 	finding.WithOWASPMapping(
-		[]string{"WSTG-CLNT-06"},
+		[]string{"WSTG-INJT-22"},
 		[]string{"A05:2025"},
 		[]string{"CWE-1321"},
 	)

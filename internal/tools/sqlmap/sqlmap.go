@@ -347,7 +347,7 @@ func (s *SQLMap) extractFindings(output, target string) []*core.Finding {
 			finding.Evidence = payload
 			finding.Tool = s.Name()
 			finding.WithOWASPMapping(
-				[]string{"WSTG-INPV-05"},
+				[]string{"WSTG-INJT-05"},
 				[]string{"A05:2025"},
 				[]string{"CWE-89"},
 			)
@@ -362,7 +362,7 @@ func (s *SQLMap) extractFindings(output, target string) []*core.Finding {
 		finding.Description = "SQL Injection detected by sqlmap"
 		finding.Tool = s.Name()
 		finding.WithOWASPMapping(
-			[]string{"WSTG-INPV-05"},
+			[]string{"WSTG-INJT-05"},
 			[]string{"A05:2025"},
 			[]string{"CWE-89"},
 		)

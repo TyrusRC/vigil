@@ -13,7 +13,7 @@
 //   - Response differential analysis between baseline and injected requests
 //
 // OWASP mappings:
-//   - WSTG-INPV-04 (Testing for HTTP Parameter Pollution)
+//   - WSTG-INJT-04 (Testing for HTTP Parameter Pollution)
 //   - A03:2021 (Injection)
 //   - CWE-235 (Improper Handling of Extra Parameters)
 package hpp

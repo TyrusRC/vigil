@@ -17,7 +17,7 @@
 //   - https://portswigger.net/web-security/request-smuggling
 //   - https://github.com/swisskyrepo/PayloadsAllTheThings/tree/master/Request%20Smuggling
 //   - CWE-444: Inconsistent Interpretation of HTTP Requests
-//   - WSTG-INPV-15: Testing for HTTP Request Smuggling
+//   - WSTG-INJT-15: Testing for HTTP Request Smuggling
 package smuggling
 
 // PayloadType represents the type of smuggling technique.

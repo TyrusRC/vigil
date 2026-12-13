@@ -17,7 +17,7 @@
 //   - Response differential analysis
 //
 // OWASP mappings:
-//   - WSTG-INPV-05 (Testing for NoSQL Injection)
+//   - WSTG-INJT-05 (Testing for NoSQL Injection)
 //   - A03:2021 (Injection)
 //   - CWE-943 (Improper Neutralization of Special Elements in Data Query Logic)
 package nosql

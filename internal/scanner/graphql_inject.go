@@ -182,7 +182,7 @@ func (s *InternalScanner) runGraphQLInjection(ctx context.Context, wg *sync.Wait
 							fieldType(a.isMut), a.fieldName, a.argName)
 						f.Evidence = fmt.Sprintf("Query: %s\n%s", query, evidence)
 						f.Tool = "graphql-inject"
-						f.WithOWASPMapping([]string{"WSTG-INPV-05"}, []string{"A05:2025"}, []string{"CWE-89"})
+						f.WithOWASPMapping([]string{"WSTG-INJT-05"}, []string{"A05:2025"}, []string{"CWE-89"})
 						emit(ctx, findingsChan, []*core.Finding{f})
 						return
 					}
@@ -197,7 +197,7 @@ func (s *InternalScanner) runGraphQLInjection(ctx context.Context, wg *sync.Wait
 						fieldType(a.isMut), a.fieldName, a.argName)
 					f.Evidence = fmt.Sprintf("Query: %s\nOutput: %.200s", query, r.Body)
 					f.Tool = "graphql-inject"
-					f.WithOWASPMapping([]string{"WSTG-INPV-12"}, []string{"A05:2025"}, []string{"CWE-78"})
+					f.WithOWASPMapping([]string{"WSTG-INJT-12"}, []string{"A05:2025"}, []string{"CWE-78"})
 					emit(ctx, findingsChan, []*core.Finding{f})
 					return
 				}
@@ -211,7 +211,7 @@ func (s *InternalScanner) runGraphQLInjection(ctx context.Context, wg *sync.Wait
 						fieldType(a.isMut), a.fieldName, a.argName)
 					f.Evidence = fmt.Sprintf("Query: %s\nResponse contains 9359 (1337*7)", query)
 					f.Tool = "graphql-inject"
-					f.WithOWASPMapping([]string{"WSTG-INPV-12"}, []string{"A05:2025"}, []string{"CWE-94"})
+					f.WithOWASPMapping([]string{"WSTG-INJT-12"}, []string{"A05:2025"}, []string{"CWE-94"})
 					emit(ctx, findingsChan, []*core.Finding{f})
 					return
 				}

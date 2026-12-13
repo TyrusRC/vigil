@@ -303,7 +303,7 @@ func (d *Detector) createFinding(target, param string, payload deserPayload, res
 		"Apply the principle of least privilege to deserialization contexts."
 
 	finding.WithOWASPMapping(
-		[]string{"WSTG-INPV-11"},
+		[]string{"WSTG-INJT-23"},
 		[]string{"A08:2025"},
 		[]string{"CWE-502"},
 	)
@@ -357,7 +357,7 @@ func (d *Detector) CheckShape(target, param, value string) *core.Finding {
 		"If deserialization is required, use allowlists for permitted classes. " +
 		"Implement integrity checks (digital signatures) on serialized data."
 	finding.WithOWASPMapping(
-		[]string{"WSTG-INPV-11"},
+		[]string{"WSTG-INJT-23"},
 		[]string{"A08:2025"},
 		[]string{"CWE-502"},
 	)

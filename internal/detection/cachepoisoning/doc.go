@@ -17,7 +17,7 @@
 //   - Cache header analysis
 //
 // OWASP mappings:
-//   - WSTG-INPV-17 (Testing for HTTP Request Smuggling)
+//   - WSTG-INJT-17 (Testing for HTTP Request Smuggling)
 //   - A05:2021 (Security Misconfiguration)
 //   - CWE-444 (Inconsistent Interpretation of HTTP Requests)
 package cachepoisoning

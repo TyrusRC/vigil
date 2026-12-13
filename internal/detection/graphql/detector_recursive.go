@@ -150,7 +150,7 @@ func newRecursiveFinding(findingType, target, description, evidence string) *cor
 	f.Evidence = evidence
 	f.Confidence = core.ConfidenceHigh
 	f.WithOWASPMapping(
-		[]string{"WSTG-INPV-12"},
+		[]string{"WSTG-INJT-12"},
 		[]string{"A02:2025"},
 		[]string{"CWE-400", "CWE-770"},
 	)

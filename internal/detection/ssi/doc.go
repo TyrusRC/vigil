@@ -11,7 +11,7 @@
 //   - Variable echo: inject echo directives and check for server variable values
 //
 // OWASP mappings:
-//   - WSTG-INPV-08 (Testing for SSI Injection)
+//   - WSTG-INJT-08 (Testing for SSI Injection)
 //   - A03:2021 (Injection)
 //   - CWE-97 (Improper Neutralization of Server-Side Includes)
 package ssi

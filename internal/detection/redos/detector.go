@@ -182,7 +182,7 @@ func buildFinding(targetURL, param, payloadDesc string, base, payload time.Durat
 		base.Round(time.Millisecond), payload.Round(time.Millisecond), (payload - base).Round(time.Millisecond), payloadDesc)
 	finding.Remediation = "Replace the affected regex with a linear-time engine (RE2, Hyperscan), or simplify the pattern to avoid nested quantifiers and overlapping alternations. Validate input length before regex evaluation."
 	finding.WithOWASPMapping(
-		[]string{"WSTG-INPV-19"},
+		[]string{"WSTG-INJT-19"},
 		[]string{"A06:2025"},
 		[]string{"CWE-1333"},
 	)

@@ -17,7 +17,7 @@ func GetPayloads() []Payload {
 }
 
 // payloads contains the default set of HPP test values.
-// Source: OWASP WSTG-INPV-04, PayloadsAllTheThings
+// Source: OWASP WSTG-INJT-04, PayloadsAllTheThings
 var payloads = []Payload{
 	// Basic duplicate parameter payloads
 	{

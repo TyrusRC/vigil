@@ -12,9 +12,9 @@
 //   - JNDIHeaders: Inject JNDI lookups in injectable headers for Log4Shell detection.
 //
 // OWASP mappings:
-//   - WSTG-INPV-02 (Testing for Stored Cross-Site Scripting)
-//   - WSTG-INPV-05 (Testing for SQL Injection)
-//   - WSTG-INPV-07 (Testing for Log Injection)
+//   - WSTG-INJT-02 (Testing for Stored Cross-Site Scripting)
+//   - WSTG-INJT-05 (Testing for SQL Injection)
+//   - WSTG-INJT-07 (Testing for Log Injection)
 //   - A03:2021 (Injection)
 //   - CWE-79 (Cross-Site Scripting)
 //   - CWE-89 (SQL Injection)

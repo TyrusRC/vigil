@@ -12,7 +12,7 @@ const (
 	CategoryAuthn         Category = "ATHN" // Authentication
 	CategoryAuthz         Category = "ATHZ" // Authorization
 	CategorySession       Category = "SESS" // Session Management
-	CategoryInputVal      Category = "INPV" // Input Validation
+	CategoryInputVal      Category = "INJT" // Input Validation
 	CategoryErrorHandling Category = "ERRH" // Error Handling
 	CategoryCrypto        Category = "CRYP" // Cryptography
 	CategoryBusLogic      Category = "BUSL" // Business Logic
@@ -62,22 +62,22 @@ func GetAllTestCases() map[string]TestCase {
 
 // VulnerabilityMapping maps vulnerability types to WSTG test cases.
 var VulnerabilityMapping = map[string][]string{
-	"SQL Injection":                    {"WSTG-INPV-05"},
-	"Cross-Site Scripting":             {"WSTG-INPV-01", "WSTG-INPV-02"},
-	"XSS":                              {"WSTG-INPV-01", "WSTG-INPV-02"},
-	"Command Injection":                {"WSTG-INPV-12"},
-	"SSRF":                             {"WSTG-INPV-19"},
-	"Server-Side Request Forgery":      {"WSTG-INPV-19"},
-	"LFI":                              {"WSTG-INPV-11"},
-	"Local File Inclusion":             {"WSTG-INPV-11"},
-	"Path Traversal":                   {"WSTG-INPV-11"},
-	"XXE":                              {"WSTG-INPV-07"},
-	"XML External Entity":              {"WSTG-INPV-07"},
-	"LDAP Injection":                   {"WSTG-INPV-06"},
-	"XPath Injection":                  {"WSTG-INPV-09"},
-	"SSTI":                             {"WSTG-INPV-18"},
-	"Server-Side Template Injection":   {"WSTG-INPV-18"},
-	"HTTP Header Injection":            {"WSTG-INPV-15"},
+	"SQL Injection":                    {"WSTG-INJT-05"},
+	"Cross-Site Scripting":             {"WSTG-INJT-01", "WSTG-INJT-02"},
+	"XSS":                              {"WSTG-INJT-01", "WSTG-INJT-02"},
+	"Command Injection":                {"WSTG-INJT-12"},
+	"SSRF":                             {"WSTG-INJT-19"},
+	"Server-Side Request Forgery":      {"WSTG-INJT-19"},
+	"LFI":                              {"WSTG-INJT-11"},
+	"Local File Inclusion":             {"WSTG-INJT-11"},
+	"Path Traversal":                   {"WSTG-INJT-11"},
+	"XXE":                              {"WSTG-INJT-07"},
+	"XML External Entity":              {"WSTG-INJT-07"},
+	"LDAP Injection":                   {"WSTG-INJT-06"},
+	"XPath Injection":                  {"WSTG-INJT-09"},
+	"SSTI":                             {"WSTG-INJT-18"},
+	"Server-Side Template Injection":   {"WSTG-INJT-18"},
+	"HTTP Header Injection":            {"WSTG-INJT-15"},
 	"Open Redirect":                    {"WSTG-CLNT-04"},
 	"CSRF":                             {"WSTG-SESS-05"},
 	"Cross-Site Request Forgery":       {"WSTG-SESS-05"},
@@ -102,88 +102,88 @@ func GetWSTGForVulnerability(vulnType string) []string {
 // WSTG v4.2 test cases
 var testCases = map[string]TestCase{
 	// Input Validation Testing
-	"WSTG-INPV-01": {
-		ID:          "WSTG-INPV-01",
+	"WSTG-INJT-01": {
+		ID:          "WSTG-INJT-01",
 		Name:        "Testing for Reflected Cross Site Scripting",
 		Category:    CategoryInputVal,
 		Description: "Reflected XSS occurs when user input is immediately returned by a web application in an error message, search result, or any other response.",
 		Objective:   "Identify variables that are reflected in responses and assess the input they accept and encoding applied on return.",
 		Remediation: "Validate and sanitize all user input. Use context-aware output encoding. Implement Content Security Policy.",
 	},
-	"WSTG-INPV-02": {
-		ID:          "WSTG-INPV-02",
+	"WSTG-INJT-02": {
+		ID:          "WSTG-INJT-02",
 		Name:        "Testing for Stored Cross Site Scripting",
 		Category:    CategoryInputVal,
 		Description: "Stored XSS occurs when user input is stored on the target server and later displayed to users.",
 		Objective:   "Identify stored input that is reflected on the client-side and assess the input handling.",
 		Remediation: "Validate and sanitize all user input before storage. Use output encoding when displaying stored data.",
 	},
-	"WSTG-INPV-05": {
-		ID:          "WSTG-INPV-05",
+	"WSTG-INJT-05": {
+		ID:          "WSTG-INJT-05",
 		Name:        "Testing for SQL Injection",
 		Category:    CategoryInputVal,
 		Description: "SQL injection testing checks if it is possible to inject data into the application so that it executes a user-controlled SQL query.",
 		Objective:   "Identify SQL injection points and assess the severity of the vulnerability.",
 		Remediation: "Use parameterized queries or prepared statements. Implement input validation. Use ORM frameworks.",
 	},
-	"WSTG-INPV-06": {
-		ID:          "WSTG-INPV-06",
+	"WSTG-INJT-06": {
+		ID:          "WSTG-INJT-06",
 		Name:        "Testing for LDAP Injection",
 		Category:    CategoryInputVal,
 		Description: "LDAP injection is an attack used to exploit web applications that construct LDAP statements from user input.",
 		Objective:   "Identify LDAP injection points in the application.",
 		Remediation: "Validate and escape all user input used in LDAP queries.",
 	},
-	"WSTG-INPV-07": {
-		ID:          "WSTG-INPV-07",
+	"WSTG-INJT-07": {
+		ID:          "WSTG-INJT-07",
 		Name:        "Testing for XML Injection",
 		Category:    CategoryInputVal,
 		Description: "XML injection testing checks if it is possible to inject XML metacharacters to alter the application logic.",
 		Objective:   "Identify XML injection points including XXE vulnerabilities.",
 		Remediation: "Disable external entity processing. Validate XML input. Use less complex data formats when possible.",
 	},
-	"WSTG-INPV-09": {
-		ID:          "WSTG-INPV-09",
+	"WSTG-INJT-09": {
+		ID:          "WSTG-INJT-09",
 		Name:        "Testing for XPath Injection",
 		Category:    CategoryInputVal,
 		Description: "XPath injection is an attack technique used to exploit applications that construct XPath queries from user input.",
 		Objective:   "Identify XPath injection points in the application.",
 		Remediation: "Use parameterized XPath queries. Validate and sanitize user input.",
 	},
-	"WSTG-INPV-11": {
-		ID:          "WSTG-INPV-11",
+	"WSTG-INJT-11": {
+		ID:          "WSTG-INJT-11",
 		Name:        "Testing for Local File Inclusion",
 		Category:    CategoryInputVal,
 		Description: "LFI testing checks if the application allows access to files outside the intended scope through path manipulation.",
 		Objective:   "Identify file inclusion vulnerabilities and assess what files can be accessed.",
 		Remediation: "Use allowlists for file access. Validate and sanitize file paths. Disable unnecessary PHP wrappers.",
 	},
-	"WSTG-INPV-12": {
-		ID:          "WSTG-INPV-12",
+	"WSTG-INJT-12": {
+		ID:          "WSTG-INJT-12",
 		Name:        "Testing for Command Injection",
 		Category:    CategoryInputVal,
 		Description: "Command injection tests whether an application passes unsafe user data to system commands.",
 		Objective:   "Identify command injection points and assess the impact.",
 		Remediation: "Avoid using system commands with user input. Use language-specific APIs instead of shell commands.",
 	},
-	"WSTG-INPV-15": {
-		ID:          "WSTG-INPV-15",
+	"WSTG-INJT-15": {
+		ID:          "WSTG-INJT-15",
 		Name:        "Testing for HTTP Splitting/Smuggling",
 		Category:    CategoryInputVal,
 		Description: "HTTP splitting involves inserting malicious data in HTTP responses to inject headers or split responses.",
 		Objective:   "Assess whether the application is vulnerable to HTTP header injection.",
 		Remediation: "Validate and sanitize all user input used in HTTP headers.",
 	},
-	"WSTG-INPV-18": {
-		ID:          "WSTG-INPV-18",
+	"WSTG-INJT-18": {
+		ID:          "WSTG-INJT-18",
 		Name:        "Testing for Server-side Template Injection",
 		Category:    CategoryInputVal,
 		Description: "SSTI occurs when user input is embedded in a template in an unsafe manner.",
 		Objective:   "Identify template injection vulnerabilities and assess the template engine.",
 		Remediation: "Never allow user input in templates. Use sandbox mode for template engines.",
 	},
-	"WSTG-INPV-19": {
-		ID:          "WSTG-INPV-19",
+	"WSTG-INJT-19": {
+		ID:          "WSTG-INJT-19",
 		Name:        "Testing for Server-Side Request Forgery",
 		Category:    CategoryInputVal,
 		Description: "SSRF tests whether an attacker can make the server perform requests to unintended locations.",

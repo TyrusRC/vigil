@@ -441,3 +441,16 @@ func TestDetector_HeaderPresenceCheck(t *testing.T) {
 		})
 	}
 }
+
+func TestWSTGForHeader(t *testing.T) {
+	cases := map[string]string{
+		"Strict-Transport-Security": "WSTG-CONF-07",
+		"Content-Security-Policy":   "WSTG-CONF-12",
+		"X-Frame-Options":           "WSTG-CONF-14",
+	}
+	for header, want := range cases {
+		if got := wstgForHeader(header); got != want {
+			t.Errorf("wstgForHeader(%q) = %q, want %q", header, got, want)
+		}
+	}
+}

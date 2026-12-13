@@ -10,7 +10,7 @@
 //   - WAF bypass: use URL-encoded and alternative newline representations
 //
 // OWASP mappings:
-//   - WSTG-INPV-10 (Testing for IMAP SMTP Injection)
+//   - WSTG-INJT-10 (Testing for IMAP SMTP Injection)
 //   - A03:2021 (Injection)
 //   - CWE-93 (Improper Neutralization of CRLF Sequences)
 package emailinj

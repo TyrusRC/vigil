@@ -195,7 +195,7 @@ func buildFinding(target, paramName, value string, newKeys []string, resp *vigil
 		paramName, value, strings.Join(newKeys, ", "), len(resp.Body))
 	finding.Remediation = "Pin the JSON serializer's field set server-side (allow-list, not deny-list). Reject `include` / `expand` / `fields` query parameters that name unknown relations or sensitive scalars. Apply the same authorisation check to expanded relations as to the parent resource."
 	finding.WithOWASPMapping(
-		[]string{"WSTG-INPV-12"},
+		[]string{"WSTG-INJT-12"},
 		[]string{"A01:2025"},
 		[]string{"CWE-200"},
 	)

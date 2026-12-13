@@ -246,7 +246,7 @@ func (d *Detector) toFinding(target string, p Payload, marker string) *core.Find
 		"https://react.dev/reference/rsc/server-components",
 	}
 	f = f.WithOWASPMapping(
-		[]string{"WSTG-INPV-12"},
+		[]string{"WSTG-INJT-12"},
 		[]string{"A04:2021"},
 		[]string{"CWE-1357"},
 	)

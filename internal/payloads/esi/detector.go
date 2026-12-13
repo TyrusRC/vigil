@@ -260,7 +260,7 @@ func (d *Detector) toFinding(target, paramName string, p Payload, marker, engine
 		"https://owasp.org/www-community/attacks/Edge_Side_Includes_Injection",
 	}
 	f = f.WithOWASPMapping(
-		[]string{"WSTG-INPV-15"},
+		[]string{"WSTG-INJT-15"},
 		[]string{"A03:2021"},
 		[]string{"CWE-94"},
 	)

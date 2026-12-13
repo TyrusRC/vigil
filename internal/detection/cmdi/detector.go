@@ -306,7 +306,7 @@ func (d *Detector) createFinding(target, param string, payload cmdi.Payload, res
 
 	// OWASP mappings
 	finding.WithOWASPMapping(
-		[]string{"WSTG-INPV-12"}, // OS Command Injection
+		[]string{"WSTG-INJT-12"}, // OS Command Injection
 		[]string{"A05:2025"},     // Injection
 		[]string{"CWE-78"},       // OS Command Injection
 	)
