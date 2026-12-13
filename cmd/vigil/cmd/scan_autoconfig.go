@@ -25,6 +25,8 @@ func autoConfig(cmd *cobra.Command, targets []string) {
 	}
 	target := targets[0]
 
+	// Network probes below are skipped under --dry-run, which must send no traffic.
+
 	// 1. Default profile = "normal" (not empty = bare defaults)
 	if profile == "" && !cmd.Flags().Changed("profile") {
 		profile = "normal"
@@ -53,7 +55,7 @@ func autoConfig(cmd *cobra.Command, targets []string) {
 	}
 
 	// 3. Auto-detect OpenAPI/Swagger spec
-	if apiSpecURL == "" && !cmd.Flags().Changed("api-spec") {
+	if !dryRun && apiSpecURL == "" && !cmd.Flags().Changed("api-spec") {
 		if found := probeAPISpec(target); found != "" {
 			apiSpecURL = found
 			fmt.Fprintf(os.Stderr, "[auto] API spec detected: %s\n", apiSpecURL)
@@ -61,7 +63,7 @@ func autoConfig(cmd *cobra.Command, targets []string) {
 	}
 
 	// 4. Auto-detect SPA and enable headless crawl
-	if !crawl && !noDiscovery && !cmd.Flags().Changed("crawl") {
+	if !dryRun && !crawl && !noDiscovery && !cmd.Flags().Changed("crawl") {
 		if isSPA(target) {
 			crawl = true
 			if crawlDepth == 1 {
@@ -81,7 +83,7 @@ func autoConfig(cmd *cobra.Command, targets []string) {
 
 	// 6. Back off automatically when the target advertises rate limiting, so
 	// a scan does not get the client blocked. An explicit --rate/--speed wins.
-	if !cmd.Flags().Changed("rate") && speed == "" {
+	if !dryRun && !cmd.Flags().Changed("rate") && speed == "" {
 		if limited, why := probeRateLimited(target); limited {
 			ratePerSec = autoRateLimitPerSec
 			fmt.Fprintf(os.Stderr, "[auto] %s: limiting to %.0f req/s (override with --rate or --speed)\n", why, ratePerSec)

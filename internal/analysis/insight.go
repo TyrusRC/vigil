@@ -56,8 +56,15 @@ type Insight struct {
 	Engines   []string `json:"engines"`
 }
 
-// priorityFor buckets a 0–100 risk score.
-func priorityFor(risk float64) string {
+// priorityFor buckets a 0–100 risk score. A critical or high severity finding is
+// never below "soon", even at low confidence: it may well be real, and the cost
+// of missing it is much larger than the cost of verifying it.
+func priorityFor(risk float64, severity core.Severity) string {
+	if severity == core.SeverityCritical || severity == core.SeverityHigh {
+		if p := priorityFor(risk, ""); p == PriorityBacklog || p == PriorityInfo {
+			return PrioritySoon
+		}
+	}
 	switch {
 	case risk >= fixNowRisk:
 		return PriorityFixNow
@@ -124,7 +131,11 @@ func engines(f *core.Finding) []string {
 func location(f *core.Finding) string {
 	loc := pathOf(f.URL)
 	if f.Parameter != "" {
-		loc = "parameter “" + f.Parameter + "” on " + loc
+		kind := "parameter"
+		if strings.Contains(strings.ToLower(f.Type), "header") {
+			kind = "header"
+		}
+		loc = kind + " “" + f.Parameter + "” on " + loc
 	}
 	if n, ok := f.Metadata["affected_count"]; ok {
 		switch c := n.(type) {
@@ -167,7 +178,7 @@ func Describe(f *core.Finding) Insight {
 	}
 	return Insight{
 		Class: cls.Name, Stride: cls.Stride, Stage: cls.Stage, Technique: cls.Technique,
-		Risk: risk, Priority: priorityFor(risk), Headline: headline(f), Location: location(f),
+		Risk: risk, Priority: priorityFor(risk, f.Severity), Headline: headline(f), Location: location(f),
 		Impact: impact, Fix: fix, Engines: engines(f),
 	}
 }

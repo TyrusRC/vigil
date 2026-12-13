@@ -93,14 +93,19 @@ var fallbackClass = Class{"Other weakness", []string{InfoDisc}, StageRecon, "T15
 // Classify maps a finding type and CWE list to its Class.
 func Classify(findingType string, cwes []string) Class {
 	t := strings.ToLower(findingType)
+	// The finding's own name is the most specific signal, so it is checked across
+	// every rule before CWEs. A "Missing Security Header" finding often lists
+	// CWE-79 (a CSP mitigates XSS) but is a misconfiguration, not an injection.
 	for _, r := range rules {
-		for _, c := range cwes {
-			if containsFold(r.cwes, c) {
+		for _, sub := range r.types {
+			if strings.Contains(t, sub) {
 				return r.class
 			}
 		}
-		for _, sub := range r.types {
-			if strings.Contains(t, sub) {
+	}
+	for _, r := range rules {
+		for _, c := range cwes {
+			if containsFold(r.cwes, c) {
 				return r.class
 			}
 		}

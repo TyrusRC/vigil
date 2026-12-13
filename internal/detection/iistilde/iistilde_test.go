@@ -85,3 +85,24 @@ func TestDetect_BadURLError(t *testing.T) {
 		t.Error("expected error for invalid URL")
 	}
 }
+
+// A non-IIS server that answers every non-GET verb with 501 must not be
+// reported: the difference is the verb, not the path.
+func TestDetect_NoFalsePositiveWhenVerbAlwaysDiffers(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			w.WriteHeader(http.StatusNotImplemented)
+			return
+		}
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	defer srv.Close()
+
+	res, err := Detect(srv.URL, srv.Client())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Vulnerable {
+		t.Fatalf("false positive: %+v", res)
+	}
+}

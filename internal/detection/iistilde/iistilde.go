@@ -63,13 +63,28 @@ func Detect(base string, client *http.Client) (Result, error) {
 		client = http.DefaultClient
 	}
 
-	control, err := requestStatus(client, http.MethodGet, base+"/qz9q9q~1*/.aspx")
-	if err != nil {
-		return Result{}, fmt.Errorf("iistilde: control probe failed: %w", err)
+	probes := Probes()
+	// Each probe is compared with a control that uses the SAME method and
+	// shape but a prefix that cannot match. Comparing across methods would flag
+	// any server that answers OPTIONS/DEBUG differently from GET (a plain 501
+	// for an unsupported verb is not an IIS tell).
+	controls := make(map[string]int)
+	for _, p := range probes {
+		code, err := requestStatus(client, p.Method, base+controlPath(p.Path))
+		if err != nil {
+			if p.Method == http.MethodGet {
+				return Result{}, fmt.Errorf("iistilde: control probe failed: %w", err)
+			}
+			continue
+		}
+		controls[p.Method+" "+p.Path] = code
 	}
 
-	probes := Probes()
 	for _, p := range probes {
+		control, ok := controls[p.Method+" "+p.Path]
+		if !ok {
+			continue
+		}
 		code, err := requestStatus(client, p.Method, base+p.Path)
 		if err != nil {
 			// Network glitch on this probe — skip rather than abort
@@ -86,6 +101,16 @@ func Detect(base string, client *http.Client) (Result, error) {
 		}
 	}
 	return Result{Vulnerable: false, Probes: len(probes)}, nil
+}
+
+// controlPath swaps a probe's short-name prefix for one that cannot match, so
+// the request has the same method and shape but must be "not found".
+func controlPath(probePath string) string {
+	i := strings.Index(probePath, "~")
+	if i < 0 {
+		return probePath
+	}
+	return "/qz9q9q" + probePath[i:]
 }
 
 func requestStatus(client *http.Client, method, target string) (int, error) {

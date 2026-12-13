@@ -1,6 +1,7 @@
 package analysis
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/TyrusRC/vigil/internal/core"
@@ -137,5 +138,32 @@ func TestDescribe_DetectedByAfterJSON(t *testing.T) {
 	}
 	if want := "parameter “q” on / (+2 more URLs)"; in.Location != want {
 		t.Errorf("location = %q, want %q", in.Location, want)
+	}
+}
+
+func TestMissingHeaderIsMisconfigurationNotInjection(t *testing.T) {
+	f := &core.Finding{
+		Type: "Missing Security Header", Severity: core.SeverityHigh,
+		URL: "http://x/", Parameter: "Content-Security-Policy", CWE: []string{"CWE-79", "CWE-693"},
+	}
+	in := Describe(f)
+	if in.Class != "Security misconfiguration" {
+		t.Errorf("class = %q, want Security misconfiguration", in.Class)
+	}
+	if !strings.HasPrefix(in.Location, "header ") {
+		t.Errorf("location = %q, want it to name a header", in.Location)
+	}
+}
+
+func TestHighSeverityLowConfidenceStaysActionable(t *testing.T) {
+	f := core.NewFinding("Cross-Site Scripting (XSS)", core.SeverityHigh).At("http://x/search", "q")
+	f.Confidence = core.ConfidenceLow
+	if got := Describe(f).Priority; got != PrioritySoon && got != PriorityFixNow {
+		t.Errorf("priority = %q, want soon or fix-now", got)
+	}
+	low := core.NewFinding("Server banner", core.SeverityLow).At("http://x/", "")
+	low.Confidence = core.ConfidenceLow
+	if got := Describe(low).Priority; got == PriorityFixNow || got == PrioritySoon {
+		t.Errorf("low severity promoted to %q", got)
 	}
 }
