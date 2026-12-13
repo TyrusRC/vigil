@@ -215,7 +215,7 @@ That's it. Vigil auto-detects the tech stack, discovers parameters, picks
 the right detectors, and runs them. No flags needed for a standard scan —
 the defaults cover OWASP Top 10, API injection, business logic, and more.
 
-Every scan's findings, tool runs (with raw output) and JSON/HTML reports are stored in one SQLite database, `~/.vigil/vigil.db` (override with `--db`). No per-scan directory is created. Browse it with `vigil history`, `vigil history show <id>`, `vigil history report <id> --format html` and `vigil history delete <id>`.
+Every scan's findings, tool runs (with raw output) and JSON/HTML reports are stored in one SQLite database, `~/.vigil/vigil.db` (override with `--db`). No per-scan directory is created. Browse it with `vigil history`, `vigil history show <id>`, `vigil history report <id> --format html` `vigil history delete <id>`, and `vigil history checklist <id> --dir <checklist checkout>` to export a pass/fail/manual assessment against the security-industry-standards-checklist (CSV or JSON).
 Real-time findings appear in the terminal as they're discovered.
 
 ```sh
@@ -376,17 +376,17 @@ popstate), not just static anchors — so dynamic API surface is discovered.
 
 ### Per-detector toggles
 
-Disable any detector with `--no-<name>`. Highlights:
+Turn detector classes off with one flag, `--skip <name>[,<name>...]`:
 
-`--no-csrf`, `--no-tabnabbing`, `--no-jsdep`, `--no-data-exposure`,
-`--no-admin-path`, `--no-api-version`, `--no-content-type`, `--no-sse`,
-`--no-grpc-reflect`, `--no-prompt-injection`, `--no-xslt`,
-`--no-saml-injection`, `--no-orm-leak`, `--no-type-juggling`,
-`--no-dep-confusion`, `--no-token-entropy`, `--no-cache-deception`,
-`--no-cache-poisoning`, `--no-css-injection`, `--no-deserialization`,
-`--no-dom-clobber`, `--no-email-injection`, `--no-hpp`,
-`--no-html-injection`, `--no-second-order`, `--no-ssi`, `--no-storage`,
-`--no-discovery`, `--no-oob`.
+```sh
+vigil scan --skip csrf,cors https://example.com
+vigil scan --list-detectors      # every class and whether it runs by default
+```
+
+An unknown name is an error that tells you to use `--list-detectors`, so a typo
+never leaves a detector silently on. The old per-detector `--no-<name>` flags
+still work but are hidden from `--help`; `--no-scope`, `--no-oob`,
+`--no-discovery` and `--no-default-excludes` remain documented.
 
 Aggressive probes are **opt-in** (mutate state or send heavy traffic):
 
@@ -632,7 +632,10 @@ REST service, so there is no behavioural drift between them.
 
 Tools: `scan_start`, `scan_status`, `scan_list`, `scan_findings`,
 `scan_report`, `scan_cancel`, `list_profiles`, `config_defaults`,
-`list_tools`, `compliance_assess`, `fp_mark`, `target_list`, `target_scan`.
+`scan_attack_map`, `scan_threat_model`, `list_tools`, `compliance_assess`,
+`fp_mark`, `target_list`, `target_scan`. `scan_findings` returns findings most
+urgent first, each with `priority` (fix-now/soon/backlog/info), `risk`, `class`,
+`location`, `impact` and `fix`, so an agent can triage without parsing the report.
 Point `--state-file` at the same file a `vigil web` uses to share scan state
 between them.
 
