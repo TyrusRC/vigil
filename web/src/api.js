@@ -46,6 +46,8 @@ export const api = {
   createScan: (body) => req('POST', '/scans', body),
   cancelScan: (id) => req('DELETE', '/scans/' + id),
   findings: (id) => req('GET', `/scans/${id}/findings`),
+  attackMap: (id) => req('GET', `/scans/${id}/attack-map`),
+  threatModel: (id) => req('GET', `/scans/${id}/threat-model`),
   compliance: (id, framework) => req('GET', `/scans/${id}/compliance?framework=${encodeURIComponent(framework)}`),
   markFP: (id, fid, fp, reason) => req('POST', `/scans/${id}/findings/${fid}/fp`, { fp, reason }),
 

@@ -1,6 +1,7 @@
 package api
 
 import (
+	"github.com/TyrusRC/vigil/internal/analysis"
 	"bytes"
 	"context"
 	"crypto/subtle"
@@ -55,7 +56,30 @@ type ServerConfig struct {
 	ToolsProvider func() []tools.Tool
 	// Version is reported by GET /api/version. Empty reports "dev".
 	Version string
+	// History, when set, is the durable scan database: past scans are loaded
+	// from it at startup and every scan finished here is saved to it.
+	History History
 }
+
+// HistoricalScan is a finished scan as held by durable storage.
+type HistoricalScan struct {
+	ID         string
+	Targets    []string
+	StartedAt  time.Time
+	FinishedAt time.Time
+	Findings   core.Findings
+}
+
+// History is the durable scan database the API shares with the CLI.
+type History interface {
+	// Recent returns up to limit finished scans, newest first.
+	Recent(limit int) ([]HistoricalScan, error)
+	// Save stores a finished scan.
+	Save(scan HistoricalScan) error
+}
+
+// historyLoadLimit bounds how many past scans are loaded at startup.
+const historyLoadLimit = 200
 
 // Server is the HTTP JSON API for scans.
 type Server struct {
@@ -112,6 +136,7 @@ func NewServerWithStore(runner Runner, store *Store, cfg ServerConfig) *Server {
 	s.targets = ts
 	s.settings = ss
 
+	s.loadHistory()
 	s.routes()
 	return s
 }
@@ -141,6 +166,8 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /api/scans/{id}/progress", s.requireAuth(s.handleGetProgress))
 	s.mux.HandleFunc("GET /api/scans/{id}/report", s.requireAuth(s.handleGetReport))
 	s.mux.HandleFunc("GET /api/scans/{id}/findings", s.requireAuth(s.handleGetFindings))
+	s.mux.HandleFunc("GET /api/scans/{id}/attack-map", s.requireAuth(s.handleAttackMap))
+	s.mux.HandleFunc("GET /api/scans/{id}/threat-model", s.requireAuth(s.handleThreatModel))
 	s.mux.HandleFunc("GET /api/scans/{id}/events", s.handleSSE)
 	s.mux.HandleFunc("GET /api/profiles", s.requireAuth(s.handleProfiles))
 	s.mux.HandleFunc("GET /api/config/defaults", s.requireAuth(s.handleConfigDefaults))
@@ -303,7 +330,13 @@ func (s *Server) handleGetFindings(w http.ResponseWriter, r *http.Request) {
 		writeServiceError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, findings)
+	views := make([]FindingView, 0, len(findings))
+	for _, f := range findings {
+		if f != nil {
+			views = append(views, FindingView{Finding: f, Insight: analysis.Describe(f)})
+		}
+	}
+	writeJSON(w, http.StatusOK, views)
 }
 
 // requireAuth wraps a handler with bearer-token checking when an API key is
@@ -523,7 +556,8 @@ func (s *Server) start(reqCtx context.Context, id string, req ScanRequest) {
 		var found int32
 		req.OnFinding = func(f *core.Finding) {
 			n := atomic.AddInt32(&found, 1)
-			s.events.Publish(ScanEvent{Type: EventFinding, ScanID: id, Finding: f})
+			in := analysis.Describe(f)
+			s.events.Publish(ScanEvent{Type: EventFinding, ScanID: id, Finding: f, Insight: &in})
 			s.store.setProgress(id, ScanProgress{Phase: "scanning", FindingsCount: int(n)})
 		}
 
@@ -546,6 +580,7 @@ func (s *Server) start(reqCtx context.Context, id string, req ScanRequest) {
 		})
 		logInfo("scan %s completed: %d findings", id, summary.TotalFindings)
 		s.store.setCompleted(id, result)
+		s.saveHistory(id, req.Target, result)
 		s.events.Publish(ScanEvent{Type: EventComplete, ScanID: id})
 	}()
 }

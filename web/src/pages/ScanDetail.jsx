@@ -4,6 +4,7 @@ import { I } from '../icons'
 import { SEV, LABELS, SEV_RANK, sevOf, copy, findingToMarkdown } from '../util'
 import { Detail, SevGroup, EndpointGroup, groupByEndpoint, TAB_KEYS } from '../components/Finding'
 import { StatusPill, Spinner } from '../components/ui'
+import { AttackMap, ThreatModel } from '../components/Insights'
 
 const REPORT_FORMATS = ['json', 'sarif', 'html', 'markdown', 'csv']
 const FRAMEWORKS = [{ id: 'pci-dss', name: 'PCI-DSS' }, { id: 'hipaa', name: 'HIPAA' }, { id: 'iso-27001', name: 'ISO 27001' }]
@@ -19,7 +20,7 @@ export default function ScanDetail({ id, go, toast }) {
   const [tab, setTab] = useState('evidence')
   const [groupMode, setGroupMode] = useState(() => { try { return localStorage.getItem('vigil-group') || 'severity' } catch { return 'severity' } })
   const [hideDismissed, setHideDismissed] = useState(false)
-  const [mode, setMode] = useState('findings') // findings | compliance
+  const [mode, setMode] = useState('findings') // findings | map | model | compliance
   const [triage, setTriage] = useState(() => { try { return JSON.parse(localStorage.getItem('vigil-triage-' + id) || '{}') } catch { return {} } })
 
   const searchRef = useRef(null)
@@ -41,7 +42,7 @@ export default function ScanDetail({ id, go, toast }) {
     loadScan(); loadFindings()
     const es = new EventSource(api.eventsURL(id))
     es.addEventListener('finding', e => {
-      try { const f = JSON.parse(e.data)?.finding; if (f) setFindings(prev => prev.some(p => p.id === f.id) ? prev : [...prev, f]) } catch {}
+      try { const ev = JSON.parse(e.data); const f = ev?.finding && { ...ev.finding, insight: ev.insight }; if (f) setFindings(prev => prev.some(p => p.id === f.id) ? prev : [...prev, f]) } catch {}
     })
     // The scan reached a terminal state: refresh and stop the stream, else the
     // native EventSource reconnects forever to an immediately-closing endpoint.
@@ -87,7 +88,7 @@ export default function ScanDetail({ id, go, toast }) {
     list.sort((a, b) => {
       const sa = SEV_RANK[sevOf(a)] ?? 9, sb = SEV_RANK[sevOf(b)] ?? 9
       if (sa !== sb) return sa - sb
-      return (b.cvss || 0) - (a.cvss || 0)
+      return (b.insight?.risk || 0) - (a.insight?.risk || 0) || (b.cvss || 0) - (a.cvss || 0)
     })
     return list
   }, [findings, muted, hideDismissed, triage, q])
@@ -171,6 +172,8 @@ export default function ScanDetail({ id, go, toast }) {
 
       <div className="sd-tabs">
         <button className={mode === 'findings' ? 'active' : ''} onClick={() => setMode('findings')}><I.bug width="14" height="14" /> Findings <span className="vs-count">{findings.length}</span></button>
+        <button className={mode === 'map' ? 'active' : ''} onClick={() => setMode('map')}>Attack map</button>
+        <button className={mode === 'model' ? 'active' : ''} onClick={() => setMode('model')}>Threat model</button>
         <button className={mode === 'compliance' ? 'active' : ''} onClick={() => setMode('compliance')} disabled={scan.status !== 'completed'}><I.shieldCheck width="14" height="14" /> Compliance</button>
       </div>
 
@@ -209,6 +212,10 @@ export default function ScanDetail({ id, go, toast }) {
             <Detail f={selected} tab={tab} setTab={setTab} triage={triage} setTriageFor={setTriageFor} onToast={toast} />
           </div>
         </div>
+      ) : mode === 'map' ? (
+        <AttackMap id={id} />
+      ) : mode === 'model' ? (
+        <ThreatModel id={id} />
       ) : (
         <Compliance id={id} toast={toast} />
       )}

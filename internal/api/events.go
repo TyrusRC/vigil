@@ -1,6 +1,7 @@
 package api
 
 import (
+	"github.com/TyrusRC/vigil/internal/analysis"
 	"encoding/json"
 	"sync"
 
@@ -23,6 +24,7 @@ type ScanEvent struct {
 	Type    EventType    `json:"type"`
 	ScanID  string       `json:"scan_id"`
 	Finding *core.Finding `json:"finding,omitempty"`
+	Insight *analysis.Insight `json:"insight,omitempty"`
 	Phase   string       `json:"phase,omitempty"`
 	Progress *EventProgress `json:"progress,omitempty"`
 	Error   string       `json:"error,omitempty"`

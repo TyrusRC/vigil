@@ -1,6 +1,6 @@
 import React from 'react'
 import { I } from '../icons'
-import { SEV, LABELS, SEV_RANK, sevOf, cvssBand, copy, findingToMarkdown, Code, CurlCopy } from '../util'
+import { SEV, LABELS, SEV_RANK, sevOf, priorityOf, cvssBand, copy, findingToMarkdown, Code, CurlCopy } from '../util'
 
 // Evidence is now one side-by-side pane (request | response, Burp-style) rather
 // than two separate tabs, so a red-teamer reads the exchange without flipping.
@@ -31,7 +31,7 @@ export function Detail({ f, tab, setTab, triage, setTriageFor, onToast }) {
       <div className="detail-header">
         <div className="dh-top">
           <span className={`badge ${sev}`}>{LABELS[sev]}</span>
-          <h2>{f.type || f.title}</h2>
+          <h2>{f.insight?.headline || f.type || f.title}</h2>
           <div className="dh-actions">
             <button className={`chip-btn ${state === 'reviewed' ? 'on ok' : ''}`} aria-pressed={state === 'reviewed'}
               title="Mark reviewed (r)" onClick={() => { setTriageFor(f.id, state === 'reviewed' ? 'open' : 'reviewed'); onToast(state === 'reviewed' ? 'Reopened' : 'Marked reviewed') }}>
@@ -53,6 +53,7 @@ export function Detail({ f, tab, setTab, triage, setTriageFor, onToast }) {
           {f.verified && <span className="verified">✓ Verified</span>}
           {state !== 'open' && <span className={`triage-flag ${state}`}>{state === 'fp' ? '✕ False positive' : '✓ Reviewed'}</span>}
         </div>
+        <Summary f={f} />
         {(score > 0 || cvss) && (
           <div className="cvss-bar">
             <div className={`cvss-score sev-${band}`}>{score > 0 ? score.toFixed(1) : '—'}<span className="cvss-max">CVSS</span></div>
@@ -156,6 +157,31 @@ export function Detail({ f, tab, setTab, triage, setTriageFor, onToast }) {
   )
 }
 
+/* Plain-language summary: what it is, where, how sure, what it means, how to fix.
+   Everything comes from the server-side insight so the list and the detail agree. */
+function Summary({ f }) {
+  const in_ = f.insight
+  if (!in_) return null
+  const pr = priorityOf(f)
+  const sure = [f.confidence, f.verified ? 'verified' : null].filter(Boolean).join(' · ')
+  return (
+    <div className="summary-card">
+      <div className="summary-row"><b>What</b><span>{in_.class}{pr && <span className={`mini-tag prio ${pr.cls}`}>{pr.label}</span>}</span></div>
+      <div className="summary-row"><b>Where</b><span className="mono">{in_.location}</span></div>
+      <div className="summary-row"><b>Impact</b><span>{in_.impact}</span></div>
+      <div className="summary-row"><b>Fix</b><span>{in_.fix}</span></div>
+      <div className="summary-row"><b>How sure</b><span>{sure || 'unrated'}{(in_.engines || []).length > 0 && <> — found by {in_.engines.join(', ')}</>}</span></div>
+      <div className="summary-row"><b>Threat</b>
+        <span className="tags">
+          {(in_.stride || []).map(s => <span key={s} className="tag">{s}</span>)}
+          <span className="tag" title="Closest MITRE ATT&CK technique (heuristic)">{in_.technique}</span>
+          <span className="tag" title="Attack-chain stage">{in_.stage}</span>
+        </span>
+      </div>
+    </div>
+  )
+}
+
 /* One finding row — shared by the severity and endpoint groupings.
    primary: what the bold line shows — 'type' (default) or 'param' (used inside a
    same-type group, where the type is already in the header and the parameter is
@@ -164,7 +190,8 @@ export function Detail({ f, tab, setTab, triage, setTriageFor, onToast }) {
 function FindingRow({ f, selectedId, onSelect, triage, rowRef, showSev, primary = 'type', hideUrl }) {
   const st = triage[f.id] || 'open'
   const sev = sevOf(f)
-  const label = primary === 'param' ? (f.parameter || f.type || f.title) : (f.type || f.title)
+  const label = primary === 'param' ? (f.parameter || f.insight?.headline || f.type || f.title) : (f.insight?.headline || f.type || f.title)
+  const pr = priorityOf(f)
   return (
     <div ref={el => rowRef(f.id, el)} data-fid={f.id}
       className={`finding-row ${selectedId === f.id ? 'active' : ''} ${st === 'fp' ? 'dismissed' : ''}`}
@@ -175,9 +202,11 @@ function FindingRow({ f, selectedId, onSelect, triage, rowRef, showSev, primary 
         {st === 'reviewed' && <I.check className="row-flag ok" width="13" height="13" />}
         {st === 'fp' && <I.xcircle className="row-flag bad" width="13" height="13" />}
       </div>
-      {!hideUrl && <div className="url">{f.url}{f.parameter ? ` → ${f.parameter}` : ''}</div>}
+      {!hideUrl && <div className="url">{f.insight?.location || `${f.url}${f.parameter ? ` → ${f.parameter}` : ''}`}</div>}
       <div className="row-meta">
-        {f.tool && <span className="mini-tag tool">{f.tool}</span>}
+        {pr && <span className={`mini-tag prio ${pr.cls}`}>{pr.label}</span>}
+        {(f.insight?.engines || (f.tool ? [f.tool] : [])).slice(0, 2).map(e => <span key={e} className="mini-tag tool">{e}</span>)}
+        {(f.insight?.engines || []).length > 2 && <span className="mini-tag">+{f.insight.engines.length - 2}</span>}
         {f.cvss > 0 && <span className="mini-tag">CVSS {Number(f.cvss).toFixed(1)}</span>}
         {f.verified && <span className="mini-tag verified">verified</span>}
       </div>

@@ -119,10 +119,19 @@ func resolveAPIKey() (key string, generated bool) {
 func runWeb(cmd *cobra.Command, _ []string) error {
 	apiKey, generatedKey := resolveAPIKey()
 
+	// The console reads and writes the same SQLite database as the CLI. If it
+	// cannot be opened the console still works, just without shared history.
+	var history api.History
+	if store := openScanStore(""); store != nil {
+		defer store.Close()
+		history = scanHistory{store: store}
+	}
+
 	mux, apiServer, err := buildWebMux(scanRunner{}, api.ServerConfig{
 		APIKey:        apiKey,
 		Version:       version,
 		ToolsProvider: webTools,
+		History:       history,
 	})
 	if err != nil {
 		return err

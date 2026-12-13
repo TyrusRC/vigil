@@ -251,3 +251,29 @@ func TestScan_ReturnsSummaryOrNotFound(t *testing.T) {
 		t.Errorf("want ErrNotFound, got %v", err)
 	}
 }
+
+func TestRecordCompleted_And_FindingsFull(t *testing.T) {
+	store, err := Open(filepath.Join(t.TempDir(), "v.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	f := core.NewFinding("SQL Injection", core.SeverityHigh).At("https://x.test/a?id=1", "id")
+	f.Evidence = "boom"
+	started := time.Now().Add(-time.Minute)
+	if err := store.RecordCompleted("web-1", []string{"https://x.test"}, started, core.Findings{f}); err != nil {
+		t.Fatal(err)
+	}
+	info, err := store.Scan("web-1")
+	if err != nil || info.FinishedAt.IsZero() || info.FindingCount != 1 {
+		t.Fatalf("scan = %+v err=%v", info, err)
+	}
+	full, err := store.FindingsFull("web-1")
+	if err != nil || len(full) != 1 || full[0].Evidence != "boom" || full[0].Parameter != "id" {
+		t.Fatalf("full findings = %+v err=%v", full, err)
+	}
+	if err := store.RecordCompleted("web-1", nil, started, nil); err == nil {
+		t.Error("duplicate ID must fail")
+	}
+}

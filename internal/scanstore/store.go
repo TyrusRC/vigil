@@ -121,16 +121,34 @@ func (s *Store) BeginScan(targets []string) (string, error) {
 	if s == nil {
 		return "", nil
 	}
-	targetsJSON, err := json.Marshal(targets)
-	if err != nil {
-		return "", err
-	}
 	id := uuid.NewString()
-	if _, err := s.db.Exec(`INSERT INTO scans (id, started_at, targets) VALUES (?, ?, ?)`,
-		id, time.Now().UnixMilli(), string(targetsJSON)); err != nil {
+	if err := s.insertScan(id, targets, time.Now()); err != nil {
 		return "", err
 	}
 	return id, nil
+}
+
+func (s *Store) insertScan(id string, targets []string, started time.Time) error {
+	targetsJSON, err := json.Marshal(targets)
+	if err != nil {
+		return err
+	}
+	_, err = s.db.Exec(`INSERT INTO scans (id, started_at, targets) VALUES (?, ?, ?)`,
+		id, started.UnixMilli(), string(targetsJSON))
+	return err
+}
+
+// RecordCompleted stores a scan that already finished elsewhere (e.g. one run
+// from the web console) under the caller's ID, so every front end shares one
+// history. It is a no-op on a nil Store and fails if the ID already exists.
+func (s *Store) RecordCompleted(id string, targets []string, started time.Time, findings core.Findings) error {
+	if s == nil {
+		return nil
+	}
+	if err := s.insertScan(id, targets, started); err != nil {
+		return err
+	}
+	return s.FinishScan(id, findings)
 }
 
 type toolRunFinding struct {
@@ -355,6 +373,30 @@ func (s *Store) Findings(scanID string) ([]FindingRow, error) {
 			return nil, err
 		}
 		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
+// FindingsFull returns the complete findings of a scan (evidence, request and
+// response, mappings), decoded from the stored JSON. Rows that no longer decode
+// are skipped rather than failing the whole scan view.
+func (s *Store) FindingsFull(scanID string) (core.Findings, error) {
+	rows, err := s.db.Query(`SELECT data FROM findings WHERE scan_id = ? ORDER BY id`, scanID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := core.Findings{}
+	for rows.Next() {
+		var data string
+		if err := rows.Scan(&data); err != nil {
+			return nil, err
+		}
+		var f core.Finding
+		if err := json.Unmarshal([]byte(data), &f); err != nil {
+			continue
+		}
+		out = append(out, &f)
 	}
 	return out, rows.Err()
 }

@@ -5,6 +5,16 @@ export const SEV = ['critical', 'high', 'medium', 'low', 'info']
 export const LABELS = { critical: 'Critical', high: 'High', medium: 'Medium', low: 'Low', info: 'Info' }
 export const SEV_RANK = { critical: 0, high: 1, medium: 2, low: 3, info: 4 }
 
+// Action buckets from the server's per-finding insight (risk = severity ×
+// confidence). Rows without an insight (e.g. very old data) fall back to severity.
+export const PRIORITY = {
+  'fix-now': { label: 'Fix now', cls: 'critical' },
+  soon: { label: 'Soon', cls: 'high' },
+  backlog: { label: 'Backlog', cls: 'medium' },
+  info: { label: 'Info', cls: 'info' },
+}
+export function priorityOf(f) { return PRIORITY[f.insight?.priority] || null }
+
 export function sevOf(f) { return (f.severity || 'info').toLowerCase() }
 
 export function esc(s) { return (s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }
