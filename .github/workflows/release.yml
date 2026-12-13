@@ -1,7 +1,7 @@
 name: release
 
 # Publishing a tag like v1.2.3 builds every platform and creates a GitHub
-# release. install.sh and `vigil update` download from that release and verify
+# release. `vigil update` and manual downloads fetch binaries from that release and verify
 # the files against checksums.txt.
 on:
   push:

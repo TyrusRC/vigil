@@ -136,8 +136,8 @@ reported once, with `metadata.detected_by` listing each engine.
 ## Quickstart
 
 ```sh
-# install (Linux / macOS)
-curl -fsSL https://raw.githubusercontent.com/TyrusRC/vigil/main/install.sh | bash
+# install
+go install -v github.com/TyrusRC/vigil/cmd/vigil@latest
 
 # scan — just give it a target, vigil handles the rest
 vigil scan https://example.com
@@ -150,29 +150,20 @@ vigil sast ./my-project
 
 ## Installation
 
-### One-line installer (Linux / macOS, recommended)
-
-```sh
-curl -fsSL https://raw.githubusercontent.com/TyrusRC/vigil/main/install.sh | bash
-```
-
-Downloads the prebuilt binary for your OS and CPU from the latest GitHub
-release, verifies its SHA-256 checksum and installs it to `/usr/local/bin`
-(or `~/.local/bin` when that is not writable). If no release exists yet it
-falls back to `go install`. Pin a version with `VIGIL_VERSION=v1.2.3` or pick
-the directory with `VIGIL_INSTALL_DIR=...`.
-
-### Windows
-
-Download `vigil-windows-amd64.exe` (or `-arm64`) from the
-[releases page](https://github.com/TyrusRC/vigil/releases), check it against
-`checksums.txt`, and put it on your `PATH`.
-
-### `go install`
+### `go install` (recommended, Linux / macOS / Windows)
 
 ```sh
 go install -v github.com/TyrusRC/vigil/cmd/vigil@latest
 ```
+
+Needs Go; the module checksum database verifies the download. Make sure
+`$(go env GOPATH)/bin` is on your `PATH`.
+
+### Prebuilt binary (no Go needed)
+
+Download the `vigil-<os>-<arch>` file for your system from the
+[releases page](https://github.com/TyrusRC/vigil/releases), check it against
+`checksums.txt`, and put it on your `PATH`.
 
 ### Updating
 
