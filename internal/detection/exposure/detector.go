@@ -43,7 +43,7 @@ type DetectOptions struct {
 // DefaultOptions returns default detection options.
 func DefaultOptions() DetectOptions {
 	return DetectOptions{
-		MaxChecks:     100,
+		MaxChecks:     250,
 		Timeout:       10 * time.Second,
 		Categories:    nil, // All categories
 		OnlyCritical:  false,
@@ -150,6 +150,9 @@ func (d *Detector) getPayloads(opts DetectOptions) []exposure.Payload {
 	return allPayloads
 }
 
+// softNotFoundWindow is how much of a response is inspected for soft-404 text.
+const softNotFoundWindow = 2048
+
 // isValidExposure checks if the response indicates a valid file exposure.
 func (d *Detector) isValidExposure(resp *http.Response) bool {
 	// Only consider 200 OK responses
@@ -162,8 +165,14 @@ func (d *Detector) isValidExposure(resp *http.Response) bool {
 		return false
 	}
 
-	// Check for common "not found" soft 404 patterns
-	lowerBody := strings.ToLower(resp.Body)
+	// Check for common "not found" soft 404 patterns. A soft-404 page is short
+	// and says so near the top; scanning a large real file (an 86 KB phpinfo
+	// page contains "404" somewhere) would wrongly discard it.
+	head := resp.Body
+	if len(head) > softNotFoundWindow {
+		head = head[:softNotFoundWindow]
+	}
+	lowerBody := strings.ToLower(head)
 	softNotFoundPatterns := []string{
 		"not found",
 		"page not found",

@@ -134,6 +134,16 @@ func (d *Detector) hasHeaderInjection(body, baselineBody string, payload emailin
 	return true
 }
 
+// reflectsPayload reports whether body contains payload with whitespace (CR/LF
+// included) collapsed, so the echo is recognised however the page re-wraps it.
+func reflectsPayload(body, payload string) bool {
+	return strings.Contains(collapseSpace(body), collapseSpace(payload))
+}
+
+func collapseSpace(s string) string {
+	return strings.Join(strings.Fields(s), " ")
+}
+
 // createFinding creates a Finding from a successful email header injection test.
 func (d *Detector) createFinding(target, param string, payload emailinj.Payload, resp *http.Response) *core.Finding {
 	finding := core.NewFinding("Email Header Injection", core.SeverityMedium).At(target, param)
@@ -142,6 +152,14 @@ func (d *Detector) createFinding(target, param string, payload emailinj.Payload,
 	finding.Evidence = fmt.Sprintf("Payload: %s\nDescription: %s\nMarker found: %s",
 		payload.Value, payload.Description, payload.Marker)
 	finding.Tool = "emailinj-detector"
+
+	// A page that echoes the whole payload back contains the marker ("Cc:")
+	// without any header having been injected; the web response alone cannot
+	// tell reflection from injection. Say so and rate the finding accordingly.
+	if resp != nil && reflectsPayload(resp.Body, payload.Value) {
+		finding.Confidence = core.ConfidenceLow
+		finding.Evidence += "\nNote: the payload was echoed back verbatim, so this may be plain reflection. Confirm in the mail logs or with an out-of-band check."
+	}
 
 	if resp != nil && len(resp.Body) > 0 {
 		body := resp.Body
@@ -163,6 +181,8 @@ func (d *Detector) createFinding(target, param string, payload emailinj.Payload,
 		[]string{"CWE-93"},
 	)
 
-	if resp != nil { finding.WithExchange(resp.RawRequest, resp.RawResponse) }
+	if resp != nil {
+		finding.WithExchange(resp.RawRequest, resp.RawResponse)
+	}
 	return finding
 }

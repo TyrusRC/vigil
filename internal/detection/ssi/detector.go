@@ -132,7 +132,22 @@ func (d *Detector) hasSSIExecution(body, baselineBody string, payload ssi.Payloa
 		return false
 	}
 
+	// The marker is part of the payload text ("echo <marker>"), so a page that
+	// simply reflects the input also contains it. An executed directive is
+	// replaced by its output; a surviving directive means reflection only.
+	if reflectsDirective(body) {
+		return false
+	}
+
 	return true
+}
+
+// reflectsDirective reports whether body still contains an SSI directive,
+// raw or HTML-escaped, i.e. the server did not process it.
+func reflectsDirective(body string) bool {
+	lower := strings.ToLower(body)
+	return strings.Contains(lower, "<!--#") || strings.Contains(lower, "&lt;!--#") ||
+		strings.Contains(lower, "%3c!--%23") || strings.Contains(lower, "&#60;!--#")
 }
 
 // createFinding creates a Finding from a successful SSI injection test.

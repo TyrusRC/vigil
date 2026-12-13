@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/TyrusRC/vigil/internal/analysis"
 	"github.com/TyrusRC/vigil/internal/core"
 	"github.com/TyrusRC/vigil/internal/detection/xss"
 	"github.com/TyrusRC/vigil/internal/iast"
@@ -335,12 +336,13 @@ func (s *InternalScanner) Scan(ctx context.Context, target *core.Target, scanCon
 			if !notifiedKeys[notifyKey] {
 				notifiedKeys[notifyKey] = true
 				tui.PrintFindingCard(tui.FindingCard{
-					Idx:      idx,
-					Severity: string(finding.Severity),
-					Type:     finding.Type,
-					URL:      finding.URL,
-					Param:    finding.Parameter,
-					Evidence: finding.Evidence,
+					Idx:        idx,
+					Severity:   string(finding.Severity),
+					Type:       analysis.Describe(finding).Headline,
+					Confidence: string(finding.Confidence),
+					URL:        finding.URL,
+					Param:      finding.Parameter,
+					Evidence:   finding.Evidence,
 				})
 			}
 			if s.config.OnFinding != nil {
@@ -390,6 +392,7 @@ func (s *InternalScanner) Scan(ctx context.Context, target *core.Target, scanCon
 	// Tier 2 (query/path/cookie) get the top 5 classes (sqli, xss, cmdi, ssrf, lfi).
 	// Tier 3 (headers/noise) get sqli + cmdi only.
 	// This ensures body params are fully tested even under time pressure.
+	params = s.unscheduledParams(targetURL, method, params)
 	if len(params) > 0 {
 		prog.SetPhase("parameter-injection")
 		ClassifyParameters(scanCtx, scanClient, targetURL, params, method)
@@ -406,15 +409,11 @@ func (s *InternalScanner) Scan(ctx context.Context, target *core.Target, scanCon
 				tier3 = append(tier3, p)
 			}
 		}
-		if len(tier1) > 30 {
-			tier1 = tier1[:30]
-		}
-		if len(tier2) > 30 {
-			tier2 = tier2[:30]
-		}
-		if len(tier3) > 15 {
-			tier3 = tier3[:15]
-		}
+		var dropped []core.Parameter
+		tier1, dropped = capTier(tier1, maxTier1Params, dropped)
+		tier2, dropped = capTier(tier2, maxTier2Params, dropped)
+		tier3, dropped = capTier(tier3, maxTier3Params, dropped)
+		s.recordSchedule(targetURL, [][]core.Parameter{tier1, tier2, tier3}, dropped)
 
 		tier2Filter := map[string]bool{
 			"sqli": true, "xss": true, "cmdi": true, "ssrf": true, "lfi": true,
@@ -424,21 +423,27 @@ func (s *InternalScanner) Scan(ctx context.Context, target *core.Target, scanCon
 			"sqli": true, "cmdi": true, "ssti": true,
 		}
 
+		// Parameter tests get a share of the scan's time. The cheap, high-value
+		// URL-level checks (headers, exposure, cookies, TLS) run after this phase
+		// and must not be starved when a target has many parameters.
+		paramCtx, paramCancel := parameterPhaseContext(scanCtx)
+		defer paramCancel()
+
 		if len(tier1) > 0 {
 			fmt.Fprintf(os.Stderr, "[*] Phase 1a: body params — all detectors (%d)...\n", len(tier1))
-			s.runParameterTests(scanCtx, &wg, findingsChan, tier1, targetURL, method, scanClient, prog, nil)
+			s.runParameterTests(paramCtx, &wg, findingsChan, tier1, targetURL, method, scanClient, prog, nil)
 			wg.Wait()
 			flushPartialFindings(&findingsMu, &collectedFindings, partialDir)
 		}
 		if len(tier2) > 0 {
 			fmt.Fprintf(os.Stderr, "[*] Phase 1b: query/path/cookie — top 5 detectors (%d)...\n", len(tier2))
-			s.runParameterTests(scanCtx, &wg, findingsChan, tier2, targetURL, method, scanClient, prog, tier2Filter)
+			s.runParameterTests(paramCtx, &wg, findingsChan, tier2, targetURL, method, scanClient, prog, tier2Filter)
 			wg.Wait()
 			flushPartialFindings(&findingsMu, &collectedFindings, partialDir)
 		}
 		if len(tier3) > 0 {
 			fmt.Fprintf(os.Stderr, "[*] Phase 1c: headers/noise — sqli+cmdi only (%d)...\n", len(tier3))
-			s.runParameterTests(scanCtx, &wg, findingsChan, tier3, targetURL, method, scanClient, prog, tier3Filter)
+			s.runParameterTests(paramCtx, &wg, findingsChan, tier3, targetURL, method, scanClient, prog, tier3Filter)
 			wg.Wait()
 		}
 	}
@@ -552,4 +557,3 @@ func (s *InternalScanner) Scan(ctx context.Context, target *core.Target, scanCon
 
 	return result, nil
 }
-

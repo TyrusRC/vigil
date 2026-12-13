@@ -453,3 +453,16 @@ func TestDetector_OWASPMapping(t *testing.T) {
 		t.Error("Expected CWE mapping")
 	}
 }
+
+// A large genuine file that happens to contain "404" far from the top must
+// still count as exposed.
+func TestIsValidExposure_LargeBodyWithLateNotFoundText(t *testing.T) {
+	d := New(internalhttp.NewClient())
+	body := "phpinfo() PHP Version 8.3 " + strings.Repeat("x", 5000) + " error 404 somewhere"
+	if !d.isValidExposure(&internalhttp.Response{StatusCode: 200, Body: body}) {
+		t.Error("real file discarded because '404' appears deep in the body")
+	}
+	if d.isValidExposure(&internalhttp.Response{StatusCode: 200, Body: "<h1>Page not found</h1>"}) {
+		t.Error("short soft-404 page accepted")
+	}
+}

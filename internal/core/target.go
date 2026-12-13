@@ -214,7 +214,7 @@ func (p *Parameter) IsPotentiallyVulnerable() bool {
 var classificationExactNames = map[string]string{
 	"id": ParamClassID, "uid": ParamClassID, "pid": ParamClassID,
 	"file": ParamClassFile, "document": ParamClassFile, "doc": ParamClassFile,
-	"include": ParamClassFile, "page": ParamClassGeneric, "dir": ParamClassFile,
+	"include": ParamClassFile, "page": ParamClassFile, "dir": ParamClassFile,
 	"url": ParamClassURL, "uri": ParamClassURL, "redirect": ParamClassURL,
 	"callback": ParamClassURL, "return": ParamClassURL, "next": ParamClassURL,
 	"dest": ParamClassURL, "target": ParamClassURL, "href": ParamClassURL,

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	internalhttp "github.com/TyrusRC/vigil/internal/http"
+	"github.com/TyrusRC/vigil/internal/payloads/ssi"
 )
 
 func TestDetector_Name(t *testing.T) {
@@ -408,5 +409,21 @@ func TestDetector_WithWAFBypass(t *testing.T) {
 
 	if !result.Vulnerable {
 		t.Error("Expected WAF bypass to detect vulnerability")
+	}
+}
+
+func TestHasSSIExecution_RejectsReflectedDirective(t *testing.T) {
+	d := New(internalhttp.NewClient())
+	p := ssi.Payload{Value: `<!--#exec cmd="echo vigil_ssi_x"-->`, Marker: "vigil_ssi_x"}
+	for _, body := range []string{
+		`<p>You said: <!--#exec cmd="echo vigil_ssi_x"--></p>`,
+		`<p>You said: &lt;!--#exec cmd="echo vigil_ssi_x"--&gt;</p>`,
+	} {
+		if d.hasSSIExecution(body, "", p) {
+			t.Errorf("reflection reported as SSI execution: %s", body)
+		}
+	}
+	if !d.hasSSIExecution("<p>vigil_ssi_x</p>", "", p) {
+		t.Error("real execution (directive replaced by output) not detected")
 	}
 }

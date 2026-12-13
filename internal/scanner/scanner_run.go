@@ -86,6 +86,9 @@ func (s *Scanner) Scan(ctx context.Context) (*ScanResult, error) {
 		}
 
 		if internalScanner != nil {
+			// A new run starts with nothing queued; the dedup of shared
+			// parameters only applies across the targets of one run.
+			internalScanner.resetScheduledParams()
 			resultMu.Lock()
 			result.ToolsRun++
 			resultMu.Unlock()

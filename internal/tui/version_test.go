@@ -9,3 +9,9 @@ func TestDisplayVersion(t *testing.T) {
 		}
 	}
 }
+
+func TestUnconfirmedNote(t *testing.T) {
+	if unconfirmedNote("low") != ", unconfirmed" || unconfirmedNote("high") != "" || unconfirmedNote("") != "" {
+		t.Error("unconfirmedNote should flag only low confidence")
+	}
+}

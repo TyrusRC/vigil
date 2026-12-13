@@ -281,7 +281,7 @@ func TestParameter_Classify(t *testing.T) {
 		{"command param", "command", ParamClassCommand},
 		{"template param", "template", ParamClassTemplate},
 		{"random param", "foobar", ParamClassGeneric},
-		{"page param", "page", ParamClassGeneric},
+		{"page param", "page", ParamClassFile},
 	}
 
 	for _, tt := range tests {

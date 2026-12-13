@@ -53,3 +53,32 @@ func TestSpeedPresetsAreValid(t *testing.T) {
 		t.Error("slow must cap the request rate")
 	}
 }
+
+func TestPrintParameterCoverageNamesUntested(t *testing.T) {
+	var buf bytes.Buffer
+	cov := scanner.CoverageSummary{
+		TestedParams:  56,
+		PendingParams: []string{"id (query)", "page (query)"},
+		DroppedParams: []string{"junk (query)"},
+	}
+	printParameterCoverage(&buf, cov, true, []string{"https://x.example/"})
+	out := buf.String()
+	for _, want := range []string{"Parameters tested:  56", "time limit", "NOT tested:         3", "id (query)", "junk (query)", "Next step", "--param"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("output missing %q:\n%s", want, out)
+		}
+	}
+
+	buf.Reset()
+	printParameterCoverage(&buf, scanner.CoverageSummary{TestedParams: 5}, false, nil)
+	if strings.Contains(buf.String(), "NOT tested") {
+		t.Errorf("complete scan reported untested params:\n%s", buf.String())
+	}
+}
+
+func TestSummarizeNamesLimitsList(t *testing.T) {
+	got := summarizeNames([]string{"a", "b", "c", "d"}, 2)
+	if got != "a, b, and 2 more" {
+		t.Errorf("got %q", got)
+	}
+}

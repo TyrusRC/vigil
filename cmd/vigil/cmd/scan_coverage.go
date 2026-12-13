@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"fmt"
+	"io"
 	"os"
 	"reflect"
 	"sort"
@@ -14,7 +15,7 @@ import (
 // printCoverageSummary prints what was tested, what was skipped, and why.
 // This makes a zero-flag scan trustworthy: the result is never silently
 // incomplete — the user sees exactly what coverage they got.
-func printCoverageSummary(result *scanner.ScanResult, cfg *scanner.InternalScanConfig) {
+func printCoverageSummary(result *scanner.ScanResult, cfg *scanner.InternalScanConfig, cov scanner.CoverageSummary, endedByTimeout bool, targets []string) {
 	w := os.Stderr
 
 	fmt.Fprintln(w, "")
@@ -58,6 +59,8 @@ func printCoverageSummary(result *scanner.ScanResult, cfg *scanner.InternalScanC
 	if len(skippedNoURL) > 0 {
 		fmt.Fprintf(w, "  Skipped (no URL):   %s\n", strings.Join(skippedNoURL, ", "))
 	}
+
+	printParameterCoverage(w, cov, endedByTimeout, targets)
 
 	// Errors
 	if len(result.Errors) > 0 {
@@ -193,4 +196,36 @@ func classifyCoverage(cfg *scanner.InternalScanConfig) (active, skippedOpt, skip
 	sort.Strings(skippedOpt)
 	sort.Strings(skippedNoURL)
 	return
+}
+
+// maxListedParams bounds how many untested parameter names are printed.
+const maxListedParams = 8
+
+// printParameterCoverage says how many parameters were tested and names the
+// ones that were not, so an incomplete scan is never mistaken for a clean one.
+func printParameterCoverage(w io.Writer, cov scanner.CoverageSummary, endedByTimeout bool, targets []string) {
+	if cov.TestedParams == 0 && len(cov.DroppedParams) == 0 && len(cov.PendingParams) == 0 {
+		return
+	}
+	fmt.Fprintf(w, "  Parameters tested:  %d", cov.TestedParams)
+	if endedByTimeout {
+		fmt.Fprint(w, "  (scan ended at its time limit)")
+	}
+	fmt.Fprintln(w, "")
+	untested := append(append([]string{}, cov.PendingParams...), cov.DroppedParams...)
+	if len(untested) == 0 {
+		return
+	}
+	fmt.Fprintf(w, "  NOT tested:         %d parameter(s): %s\n", len(untested), summarizeNames(untested, maxListedParams))
+	if len(targets) == 1 {
+		fmt.Fprintf(w, "  Next step:          vigil scan %s -t 30m   (more time), or narrow with --param NAME\n", targets[0])
+	}
+}
+
+// summarizeNames joins up to limit names and notes how many were left out.
+func summarizeNames(names []string, limit int) string {
+	if len(names) <= limit {
+		return strings.Join(names, ", ")
+	}
+	return fmt.Sprintf("%s, and %d more", strings.Join(names[:limit], ", "), len(names)-limit)
 }

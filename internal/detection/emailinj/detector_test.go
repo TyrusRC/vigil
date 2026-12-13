@@ -8,7 +8,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/TyrusRC/vigil/internal/core"
 	internalhttp "github.com/TyrusRC/vigil/internal/http"
+	"github.com/TyrusRC/vigil/internal/payloads/emailinj"
 )
 
 func TestDetector_Name(t *testing.T) {
@@ -393,5 +395,19 @@ func TestDetector_POSTMethod(t *testing.T) {
 
 	if !result.Vulnerable {
 		t.Error("Expected vulnerability via POST method")
+	}
+}
+
+func TestEchoedPayloadIsLowConfidence(t *testing.T) {
+	d := New(internalhttp.NewClient())
+	p := emailinj.Payload{Value: "test@example.com\r\nCc: vigil@attacker.com", Marker: "Cc:", Description: "cc"}
+
+	echoed := &internalhttp.Response{Body: "<p>Thanks test@example.com\nCc: vigil@attacker.com</p>"}
+	if f := d.createFinding("http://x/", "email", p, echoed); f.Confidence != core.ConfidenceLow {
+		t.Errorf("echoed payload confidence = %q, want low", f.Confidence)
+	}
+	other := &internalhttp.Response{Body: "Message headers: Cc: someone"}
+	if f := d.createFinding("http://x/", "email", p, other); f.Confidence == core.ConfidenceLow {
+		t.Error("non-echo evidence should keep its confidence")
 	}
 }

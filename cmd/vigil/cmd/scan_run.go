@@ -4,6 +4,7 @@ package cmd
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/url"
 	"os"
@@ -365,7 +366,11 @@ func runScan(cmd *cobra.Command, args []string) error {
 
 	// Coverage summary: show what was tested and what was skipped so the
 	// result is never silently incomplete.
-	printCoverageSummary(result, internalConfig)
+	var covSummary scanner.CoverageSummary
+	if ct := s.CoverageData(); ct != nil {
+		covSummary = ct.Summary()
+	}
+	printCoverageSummary(result, internalConfig, covSummary, errors.Is(ctx.Err(), context.DeadlineExceeded), targets)
 
 	// Write detailed coverage data if requested.
 	if coveragePath != "" {

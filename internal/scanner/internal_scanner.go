@@ -283,6 +283,9 @@ type InternalScanner struct {
 	baselineCache *paraminject.Cache
 	iastServer      *iast.Server
 	coverageTracker *CoverageTracker
+	// scheduledParams remembers which (endpoint, method, name, location) were
+	// already queued, so a second crawled target does not re-test the same fields.
+	scheduledParams sync.Map
 	mu              sync.Mutex
 
 	// Fields populated during Scan for the smart tool dispatcher.

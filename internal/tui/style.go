@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/charmbracelet/lipgloss"
 )
@@ -108,9 +110,12 @@ type FindingCard struct {
 	URL      string
 	Param    string
 	Evidence string
-	Request  string
-	Response string
-	Verified bool
+	// Confidence is shown beside the severity when it is below "medium", so an
+	// unconfirmed CRITICAL does not read like a confirmed one.
+	Confidence string
+	Request    string
+	Response   string
+	Verified   bool
 }
 
 // FindingInline prints a single finding as a compact inline card.
@@ -121,16 +126,24 @@ func FindingInline(idx int, severity, findingType, url, param, evidence string) 
 	})
 }
 
+// unconfirmedNote returns ", unconfirmed" for low-confidence findings.
+func unconfirmedNote(confidence string) string {
+	if confidence == "low" {
+		return ", unconfirmed"
+	}
+	return ""
+}
+
 // PrintFindingCard renders a compact finding card for the terminal.
 // Full request/response detail is in the web UI — terminal shows a summary.
 func PrintFindingCard(c FindingCard) {
 	if !enabled {
 		// Headless: one-line output
-		fmt.Fprintf(os.Stderr, "  [%s] %s | %s param=%s\n",
-			strings.ToUpper(c.Severity), c.Type, c.URL, c.Param)
+		fmt.Fprintf(os.Stderr, "  [%s%s] %s | %s param=%s\n",
+			strings.ToUpper(c.Severity), unconfirmedNote(c.Confidence), c.Type, c.URL, c.Param)
 		return
 	}
-	badge := SeverityBadge(c.Severity)
+	badge := SeverityBadge(c.Severity) + styleDim.Render(unconfirmedNote(c.Confidence))
 	num := styleDim.Render(fmt.Sprintf("#%d", c.Idx))
 
 	fmt.Fprint(os.Stderr, "\r\033[K")
@@ -199,6 +212,10 @@ func ProgressLine(phase string, current, total int, findings int, elapsed string
 	if total > 0 {
 		pct = current * 100 / total
 	}
+	if !enabled {
+		printPlainProgress(phase, current, total, pct, findings, elapsed)
+		return
+	}
 	bar := renderBar(pct, 20)
 	fmt.Fprintf(os.Stderr, "\r  %s %s %d/%d %s %s",
 		styleDim.Render(elapsed),
@@ -221,4 +238,35 @@ func findingsCounter(n int) string {
 		return ""
 	}
 	return styleError.Render(fmt.Sprintf("(%d found)", n))
+}
+
+const (
+	// plainProgressInterval is the minimum time between progress lines when
+	// output is a log or pipe rather than a terminal.
+	plainProgressInterval = 30 * time.Second
+	// plainProgressStep is the percentage change that also triggers a line.
+	plainProgressStep = 10
+)
+
+var (
+	plainProgressMu   sync.Mutex
+	plainProgressLast time.Time
+	plainProgressPct  = -plainProgressStep
+)
+
+// printPlainProgress writes one newline-terminated status line, rate-limited,
+// so logs and CI output are not flooded with carriage-return redraws.
+func printPlainProgress(phase string, current, total, pct, findings int, elapsed string) {
+	plainProgressMu.Lock()
+	defer plainProgressMu.Unlock()
+	now := time.Now()
+	due := now.Sub(plainProgressLast) >= plainProgressInterval || pct-plainProgressPct >= plainProgressStep
+	if !due && current != total {
+		return
+	}
+	if current == total && plainProgressPct == pct {
+		return
+	}
+	plainProgressLast, plainProgressPct = now, pct
+	fmt.Fprintf(os.Stderr, "  [%s] %s %d/%d (%d%%), %d findings\n", elapsed, phase, current, total, pct, findings)
 }
