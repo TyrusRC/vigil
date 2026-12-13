@@ -316,7 +316,11 @@ func runScan(cmd *cobra.Command, args []string) error {
 	}
 
 	if verifyFindings {
-		runVerification(ctx, result.Findings, headerMap, sessionCookies)
+		// The scan context may already be spent (a scan that ran to its
+		// timeout), which would silently skip every verification round.
+		verifyCtx, verifyCancel := context.WithTimeout(context.Background(), verifyTimeout)
+		runVerification(verifyCtx, result.Findings, headerMap, sessionCookies)
+		verifyCancel()
 	}
 
 	// Haruspex adjudication: a FAIL-OPEN triage pass that annotates each finding with a

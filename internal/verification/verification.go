@@ -100,7 +100,7 @@ func (e *Engine) VerifyAll(ctx context.Context, findings core.Findings) Summary 
 //
 //	>= 2/3 rounds → ConfidenceConfirmed
 //	  1/3 rounds → ConfidenceHigh (suspected but flaky)
-//	  0/3 rounds → ConfidenceLow (likely false positive)
+//	  0/3 rounds → ConfidenceLow (likely false positive; only when all rounds ran)
 //
 // Findings without a registered verifier are left untouched.
 func (e *Engine) VerifyMultiRound(ctx context.Context, findings core.Findings, rounds int) Summary {
@@ -114,11 +114,12 @@ func (e *Engine) VerifyMultiRound(ctx context.Context, findings core.Findings, r
 			continue
 		}
 		sum.Attempted++
-		confirmed := 0
+		confirmed, ran := 0, 0
 		for r := 0; r < rounds; r++ {
 			if ctx.Err() != nil {
 				break
 			}
+			ran++
 			proof, err := v.Verify(ctx, f, e.client)
 			if err == nil && proof != nil && proof.Confirmed {
 				confirmed++
@@ -136,7 +137,9 @@ func (e *Engine) VerifyMultiRound(ctx context.Context, findings core.Findings, r
 			f.Confidence = core.ConfidenceHigh
 			f.Verified = true
 			sum.Confirmed++
-		case confirmed == 0 && rounds > 1:
+		case confirmed == 0 && ran == rounds && rounds > 1:
+			// Only a full set of failed rounds is evidence of a false positive;
+			// rounds skipped because the context ended prove nothing.
 			f.Confidence = core.ConfidenceLow
 		}
 	}

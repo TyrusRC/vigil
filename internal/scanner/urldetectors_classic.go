@@ -117,7 +117,9 @@ func (s *InternalScanner) testTLS(ctx context.Context, targetURL string) []*core
 		CertExpiryDays:   30,
 		RequireHSTS:      true,
 	})
-	if err != nil || !result.Vulnerable {
+	// Return whatever the analyzer reported: a cert that is merely close to
+	// expiry produces a finding without marking the target Vulnerable.
+	if err != nil || result == nil {
 		return nil
 	}
 	return result.Findings

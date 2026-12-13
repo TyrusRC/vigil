@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -174,4 +175,38 @@ func mustHost(t *testing.T, raw string) string {
 		t.Fatal(err)
 	}
 	return u.Hostname()
+}
+
+func TestByTagRejectsMalformedVersions(t *testing.T) {
+	for _, bad := range []string{"", "latest", "v1.2", "../x", "v1.2.3/../../x", "v1.2.3?x=1"} {
+		if _, err := (Client{APIBase: "http://127.0.0.1:1"}).ByTag(context.Background(), bad); err == nil || !strings.Contains(err.Error(), "invalid version") {
+			t.Errorf("%q: want invalid-version error, got %v", bad, err)
+		}
+	}
+}
+
+func TestByTagFetchesNormalisedTag(t *testing.T) {
+	var path string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		path = r.URL.Path
+		json.NewEncoder(w).Encode(Release{Tag: "v1.2.3"})
+	}))
+	defer srv.Close()
+	rel, err := (Client{APIBase: srv.URL}).ByTag(context.Background(), "1.2.3")
+	if err != nil || rel.Tag != "v1.2.3" || path != "/repos/"+Repo+"/releases/tags/v1.2.3" {
+		t.Fatalf("rel=%+v err=%v path=%q", rel, err, path)
+	}
+}
+
+func TestSettingsRoundTripAndDefaults(t *testing.T) {
+	dir := t.TempDir()
+	if LoadSettings(dir).Auto {
+		t.Fatal("auto must default to off")
+	}
+	if err := SaveSettings(dir, Settings{Auto: true}); err != nil {
+		t.Fatal(err)
+	}
+	if !LoadSettings(dir).Auto {
+		t.Fatal("setting not persisted")
+	}
 }

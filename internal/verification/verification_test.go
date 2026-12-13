@@ -162,3 +162,20 @@ func TestEngine_VerifyAll_Summary(t *testing.T) {
 		t.Fatalf("expected 1 confirmed, got %d", sum.Confirmed)
 	}
 }
+
+// Rounds skipped because the context ended must not downgrade a finding.
+func TestEngine_VerifyExpiredContextDoesNotDowngrade(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(r.URL.Query().Get("q")))
+	}))
+	defer srv.Close()
+	f := core.NewFinding("Cross-Site Scripting (XSS)", core.SeverityHigh).At(srv.URL+"/s", "q")
+	f.Confidence = core.ConfidenceMedium
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	NewEngine(httpx.NewClient()).VerifyMultiRound(ctx, core.Findings{f}, 3)
+	if f.Confidence != core.ConfidenceMedium {
+		t.Errorf("confidence = %q after an expired context, want unchanged", f.Confidence)
+	}
+}

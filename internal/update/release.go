@@ -13,6 +13,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 	"time"
@@ -82,7 +83,11 @@ func (c Client) api() string {
 
 // Latest returns the newest published release.
 func (c Client) Latest(ctx context.Context) (*Release, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.api()+"/repos/"+Repo+"/releases/latest", nil)
+	return c.release(ctx, "/repos/"+Repo+"/releases/latest")
+}
+
+func (c Client) release(ctx context.Context, path string) (*Release, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.api()+path, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -93,7 +98,7 @@ func (c Client) Latest(ctx context.Context) (*Release, error) {
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode == http.StatusNotFound {
-		return nil, errors.New("no release has been published yet")
+		return nil, errors.New("no such release has been published")
 	}
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("check for update: GitHub returned %s", resp.Status)
@@ -106,6 +111,21 @@ func (c Client) Latest(ctx context.Context) (*Release, error) {
 		return nil, errors.New("check for update: release has no tag")
 	}
 	return &rel, nil
+}
+
+// tagPattern is the only tag shape accepted from the user, so the value can
+// be placed in an API path without escaping surprises.
+var tagPattern = regexp.MustCompile(`^v?\d+\.\d+\.\d+$`)
+
+// ByTag returns the release published under tag ("v1.2.3" or "1.2.3").
+func (c Client) ByTag(ctx context.Context, tag string) (*Release, error) {
+	if !tagPattern.MatchString(tag) {
+		return nil, fmt.Errorf("invalid version %q (want something like v1.2.3)", tag)
+	}
+	if !strings.HasPrefix(tag, "v") {
+		tag = "v" + tag
+	}
+	return c.release(ctx, "/repos/"+Repo+"/releases/tags/"+tag)
 }
 
 func (r *Release) asset(name string) (Asset, bool) {
