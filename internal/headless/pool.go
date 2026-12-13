@@ -267,6 +267,10 @@ func findChrome() string {
 		"/usr/bin/chromium",
 		"/usr/bin/chromium-browser",
 		"/snap/bin/chromium",
+		// macOS app bundles are not on PATH.
+		"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+		"/Applications/Chromium.app/Contents/MacOS/Chromium",
+		"/Applications/Brave Browser.app/Contents/MacOS/Brave Browser",
 	}
 	for _, candidate := range candidates {
 		if path, err := exec.LookPath(candidate); err == nil {

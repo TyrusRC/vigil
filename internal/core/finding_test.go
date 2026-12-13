@@ -117,10 +117,10 @@ func TestFinding_DeduplicationKey(t *testing.T) {
 
 func TestFinding_WithOWASPMapping(t *testing.T) {
 	f := NewFinding("SQL Injection", SeverityCritical)
-	f.WithOWASPMapping([]string{"WSTG-INPV-05"}, []string{"A03:2021"}, []string{"CWE-89"})
+	f.WithOWASPMapping([]string{"WSTG-INJT-05"}, []string{"A03:2021"}, []string{"CWE-89"})
 
-	if len(f.WSTG) != 1 || f.WSTG[0] != "WSTG-INPV-05" {
-		t.Errorf("Finding.WSTG = %v, want [WSTG-INPV-05]", f.WSTG)
+	if len(f.WSTG) != 1 || f.WSTG[0] != "WSTG-INJT-05" {
+		t.Errorf("Finding.WSTG = %v, want [WSTG-INJT-05]", f.WSTG)
 	}
 	if len(f.Top10) != 1 || f.Top10[0] != "A03:2021" {
 		t.Errorf("Finding.Top10 = %v, want [A03:2021]", f.Top10)
@@ -153,7 +153,7 @@ func TestFinding_FluentChaining(t *testing.T) {
 	f := NewFinding("XSS", SeverityHigh).
 		At("https://example.com", "q").
 		ByTool("xss-detector").
-		WithOWASPMapping([]string{"WSTG-INPV-02"}, []string{"A03:2021"}, []string{"CWE-79"})
+		WithOWASPMapping([]string{"WSTG-INJT-02"}, []string{"A03:2021"}, []string{"CWE-79"})
 
 	if f.URL != "https://example.com" || f.Parameter != "q" || f.Tool != "xss-detector" {
 		t.Errorf("fluent chaining did not set fields: %+v", f)

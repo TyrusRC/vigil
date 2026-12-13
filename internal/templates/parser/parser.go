@@ -100,7 +100,7 @@ func (p *Parser) ParseDirectory(dir string) ([]*templates.Template, error) {
 	}
 
 	// Parse in parallel with a bounded worker pool.
-	workers := runtime.NumCPU()
+	workers := runtime.GOMAXPROCS(0)
 	if workers > 16 {
 		workers = 16
 	}

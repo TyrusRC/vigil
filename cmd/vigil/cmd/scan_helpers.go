@@ -82,7 +82,7 @@ func registerTools(s *scanner.Scanner) {
 	})
 	s.RegisterTool(sqlmapTool)
 
-	if !noNuclei {
+	if useNucleiBinary {
 		nucleiTool := nuclei.New()
 		if nucleiTool.IsAvailable() {
 			opts := nucleiTool.DefaultOptions()

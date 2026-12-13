@@ -1,9 +1,11 @@
 package cmd
 
 import (
+	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 )
 
 // scanCmd represents the scan command.
@@ -25,6 +27,12 @@ Examples:
   # Scan POST endpoint
   vigil scan -X POST -d "username=admin" https://example.com/login
 
+  # Gentle scan with a custom User-Agent and auth header
+  vigil scan --speed slow -A "my-agent/1.0" -H "Authorization: Bearer token" https://example.com
+
+  # Skip noisy detector classes (list them with --list-detectors)
+  vigil scan --skip csrf,cors https://example.com
+
   # Aggressive scan (level 5, risk 3)
   vigil scan --level 5 --risk 3 https://example.com/page?id=1
 
@@ -44,6 +52,12 @@ func init() {
 
 	scanCmd.Flags().DurationVarP(&timeout, "timeout", "t", 30*time.Minute, "Scan timeout")
 	scanCmd.Flags().IntVarP(&concurrency, "concurrency", "c", 3, "Number of concurrent tools")
+	scanCmd.Flags().IntVar(&maxCPU, "max-cpu", 0, "Max CPU cores the scan may use (default: half of the cores; the scan also runs at low priority)")
+	scanCmd.Flags().BoolVar(&noLoadGuard, "no-load-guard", false, "Do not pause requests when the machine CPU is above 85%")
+	scanCmd.Flags().StringSliceVar(&skipDetectors, "skip", nil, "Turn off detector classes, comma-separated (e.g. --skip csrf,cors). See --list-detectors")
+	scanCmd.Flags().StringVar(&speed, "speed", "", "Scan speed preset: slow (5 req/s, gentle), normal, fast (more parallelism)")
+	scanCmd.Flags().DurationVar(&requestTimeout, "request-timeout", 0, "Per-request timeout (default 10s)")
+	scanCmd.Flags().BoolVar(&listDetectors, "list-detectors", false, "List detector classes usable with --skip/--test and exit")
 	scanCmd.Flags().StringArrayVar(&onlyTests, "test", nil, "Run only these detector classes (repeatable: --test sqli --test cmdi)")
 	scanCmd.Flags().StringArrayVar(&onlyParams, "param", nil, "Test only these parameter names (repeatable: --param username --param password)")
 	scanCmd.Flags().StringArrayVarP(&headers, "header", "H", nil, "Custom headers (can be specified multiple times)")
@@ -129,7 +143,9 @@ func init() {
 	scanCmd.Flags().BoolVar(&storedXSSOpt, "stored-xss", false, "Enable stored XSS detection (inject→crawl→match→confirm; auto-enabled at --level 3+)")
 	scanCmd.Flags().BoolVar(&noSSIInj, "no-ssi", false, "Disable Server-Side Includes injection probe")
 	scanCmd.Flags().BoolVar(&noStorage, "no-storage", false, "Disable cookie / session-management audit")
-	scanCmd.Flags().BoolVar(&noNuclei, "no-nuclei", false, "Skip the Nuclei binary even when it's on PATH")
+	scanCmd.Flags().BoolVar(&useNucleiBinary, "nuclei", false, "Also run the external Nuclei binary (off by default: vigil's native template engine already executes Nuclei templates)")
+	scanCmd.Flags().Bool("no-nuclei", false, "Deprecated: the Nuclei binary is already off by default")
+	_ = scanCmd.Flags().MarkDeprecated("no-nuclei", "the Nuclei binary is off by default; use --nuclei to enable it")
 	scanCmd.Flags().BoolVar(&noAutocomplete, "no-autocomplete", false, "Disable password autocomplete audit")
 	scanCmd.Flags().BoolVar(&noWeakPwd, "no-weak-pwd", false, "Disable weak password policy probe")
 	scanCmd.Flags().BoolVar(&noDupReg, "no-dup-reg", false, "Disable duplicate registration probe")
@@ -162,7 +178,26 @@ func init() {
 	scanCmd.Flags().StringVar(&fpDatabasePath, "fp-database", "", "FP feedback database path (.vigil-fp.json); known FPs get confidence=low")
 	scanCmd.Flags().BoolVar(&incremental, "incremental", false, "With --baseline, skip scanning endpoints whose response matches the baseline")
 	scanCmd.Flags().BoolVar(&headlessMode, "headless", false, "Plain text output for automation (no web UI, no colors). Auto-detected when stdout is not a TTY")
-	scanCmd.Flags().IntVar(&uiPort, "port", 6274, "Web UI port (default 6274)")
-	scanCmd.Flags().BoolVar(&noUI, "no-ui", false, "Skip web UI, print to terminal only")
+	scanCmd.Flags().IntVar(&uiPort, "port", 6274, "Live dashboard port (used with --ui)")
+	scanCmd.Flags().BoolVar(&useLiveUI, "ui", false, "Also serve a live web dashboard during this scan (default: terminal only; browse saved scans later with: vigil web)")
+	scanCmd.Flags().Bool("no-ui", false, "Deprecated: the web UI is off by default")
+	_ = scanCmd.Flags().MarkDeprecated("no-ui", "the web UI is off by default; use --ui to enable the live dashboard, or 'vigil web' to browse saved scans")
 	scanCmd.Flags().BoolVar(&captureTraffic, "capture", false, "Record full request/response traffic for the web UI's Traffic view. Routes every external tool through a local proxy — adds latency, so off by default")
+	hideLegacyToggles(scanCmd)
+}
+
+// broadToggles are --no-* flags that change scan scope rather than switch one
+// detector off, so they stay visible in --help.
+var broadToggles = map[string]bool{
+	"no-scope": true, "no-oob": true, "no-discovery": true, "no-default-excludes": true,
+}
+
+// hideLegacyToggles hides the per-detector --no-<name> flags from --help.
+// They still work (scripts keep running); --skip <name> is the documented way.
+func hideLegacyToggles(c *cobra.Command) {
+	c.Flags().VisitAll(func(f *pflag.Flag) {
+		if strings.HasPrefix(f.Name, "no-") && !broadToggles[f.Name] {
+			f.Hidden = true
+		}
+	})
 }

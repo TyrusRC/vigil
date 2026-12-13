@@ -69,7 +69,7 @@ func TestListTools(t *testing.T) {
 	}
 	want := map[string]bool{
 		"scan_start": false, "scan_status": false, "scan_list": false,
-		"scan_findings": false, "scan_report": false, "scan_cancel": false,
+		"scan_findings": false, "scan_report": false, "scan_attack_map": false, "scan_threat_model": false, "scan_cancel": false,
 		"list_profiles": false, "config_defaults": false, "list_tools": false,
 		"compliance_assess": false, "fp_mark": false, "target_list": false, "target_scan": false,
 	}
@@ -121,6 +121,15 @@ func TestScanRoundTrip(t *testing.T) {
 		t.Fatalf("findings = %+v", findings)
 	}
 	fid := findings.Findings[0].ID
+	if f := findings.Findings[0]; f.Priority == "" || f.Class == "" || f.Fix == "" {
+		t.Errorf("finding lacks triage fields: %+v", f)
+	}
+
+	for _, tool := range []string{"scan_attack_map", "scan_threat_model"} {
+		if res := call(t, cs, tool, map[string]any{"scan_id": started.ScanID}, nil); res.IsError {
+			t.Errorf("%s returned an error result", tool)
+		}
+	}
 
 	// Mark it a false positive.
 	var fp struct {

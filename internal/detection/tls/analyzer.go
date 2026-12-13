@@ -160,6 +160,13 @@ func (a *Analyzer) Analyze(ctx context.Context, target string, opts AnalyzeOptio
 			result.Findings = append(result.Findings, finding)
 			result.Vulnerable = true
 		}
+
+		// Go's client always asks for a stapled OCSP response, so an empty one
+		// means the server did not staple.
+		if len(state.OCSPResponse) == 0 {
+			result.Findings = append(result.Findings, a.createNoOCSPStaplingFinding(target, cert))
+			result.Vulnerable = true
+		}
 	}
 
 	// Calculate score
@@ -226,6 +233,31 @@ func (a *Analyzer) createNoHTTPSFinding(target string) *core.Finding {
 		[]string{"CWE-319"},      // Cleartext Transmission of Sensitive Information
 	)
 
+	return finding
+}
+
+// createNoOCSPStaplingFinding creates a finding for a server that does not
+// staple an OCSP response, so clients cannot cheaply check revocation.
+func (a *Analyzer) createNoOCSPStaplingFinding(target string, cert *x509.Certificate) *core.Finding {
+	finding := core.NewFinding("OCSP Stapling Not Enabled", core.SeverityLow)
+	finding.URL = target
+	finding.Description = "The server did not staple an OCSP response during the TLS handshake. " +
+		"Clients then query the CA themselves (slower, leaks browsing to the CA) or skip the revocation check."
+	responders := "none advertised"
+	if len(cert.OCSPServer) > 0 {
+		responders = strings.Join(cert.OCSPServer, ", ")
+	}
+	finding.Evidence = fmt.Sprintf("No stapled OCSP response; certificate OCSP responders: %s; CRL points: %d",
+		responders, len(cert.CRLDistributionPoints))
+	finding.Tool = "tls-analyzer"
+	finding.Confidence = core.ConfidenceMedium
+	finding.Remediation = "Enable OCSP stapling on the web server or CDN (for example ssl_stapling on in nginx) " +
+		"and make sure the staple is refreshed before it expires."
+	finding.WithOWASPMapping(
+		[]string{"WSTG-CRYP-01"}, // Weak transport layer security
+		[]string{"A04:2025"},     // Cryptographic Failures
+		[]string{"CWE-299"},      // Improper Check for Certificate Revocation
+	)
 	return finding
 }
 

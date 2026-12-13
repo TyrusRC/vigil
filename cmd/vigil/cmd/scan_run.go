@@ -23,6 +23,11 @@ import (
 )
 
 func runScan(cmd *cobra.Command, args []string) error {
+	applyResourceLimits(cmd.Context())
+	if listDetectors {
+		printDetectorList(cmd.OutOrStdout())
+		return nil
+	}
 	if err := applyConfigFile(cmd); err != nil {
 		return err
 	}
@@ -62,12 +67,13 @@ func runScan(cmd *cobra.Command, args []string) error {
 		}()
 	}
 
-	// Start web UI server unless --headless or --no-ui.
+	// The live dashboard is opt-in (--ui); by default a scan is terminal-only
+	// and its results are browsed later with `vigil web`.
 	var (
 		eventBus *webui.EventBus
 		live     *liveState
 	)
-	if !headlessMode && !noUI {
+	if !headlessMode && useLiveUI {
 		live, eventBus = startWebUI(webUIDeps{
 			targets:        targets,
 			scanDir:        scanDir,
@@ -172,7 +178,13 @@ func runScan(cmd *cobra.Command, args []string) error {
 		p := scanner.GetProfile(profile)
 		internalConfig = p.Config
 	}
+	if err := resolveSpeed(cmd); err != nil {
+		return err
+	}
 	if err := applyCLIFlags(internalConfig); err != nil {
+		return err
+	}
+	if err := applySkip(internalConfig, skipDetectors); err != nil {
 		return err
 	}
 	// Scope is ON by default: restrict traffic to the target host(s) so a scan
@@ -373,7 +385,7 @@ func runScan(cmd *cobra.Command, args []string) error {
 		if err := persistScan(store, scanID, report, result.Findings); err != nil {
 			fmt.Fprintf(os.Stderr, "[!] %v\n", err)
 		} else {
-			printTUIAutoSave(fmt.Sprintf("scan %[1]s — vigil history show %[1]s", shortID(scanID)))
+			printTUIAutoSave(fmt.Sprintf("scan %[1]s — vigil history show %[1]s  ·  browse in the browser: vigil web", shortID(scanID)))
 		}
 	}
 

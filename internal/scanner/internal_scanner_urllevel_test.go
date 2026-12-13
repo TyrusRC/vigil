@@ -32,7 +32,8 @@ func TestInternalScanner_testCORS_Integration(t *testing.T) {
 		t.Fatalf("NewInternalScanner() error = %v", err)
 	}
 
-	ctx := context.Background()
+	ctx, cancel := integrationContext(t)
+	defer cancel()
 	findings := scanner.testCORS(ctx, server.URL)
 
 	if len(findings) == 0 {
@@ -61,7 +62,8 @@ func TestInternalScanner_testIDOR_Integration(t *testing.T) {
 		t.Fatalf("NewInternalScanner() error = %v", err)
 	}
 
-	ctx := context.Background()
+	ctx, cancel := integrationContext(t)
+	defer cancel()
 	findings := scanner.testIDOR(ctx, server.URL+"?user_id=1")
 	t.Logf("IDOR findings: %d", len(findings))
 }
@@ -90,7 +92,8 @@ func TestInternalScanner_testJNDI_Integration(t *testing.T) {
 		t.Fatalf("NewInternalScanner() error = %v", err)
 	}
 
-	ctx := context.Background()
+	ctx, cancel := integrationContext(t)
+	defer cancel()
 	findings := scanner.testJNDI(ctx, server.URL+"?search=test")
 	t.Logf("JNDI findings: %d", len(findings))
 }
@@ -112,7 +115,8 @@ func TestInternalScanner_testSecHeaders_Integration(t *testing.T) {
 		t.Fatalf("NewInternalScanner() error = %v", err)
 	}
 
-	ctx := context.Background()
+	ctx, cancel := integrationContext(t)
+	defer cancel()
 	findings := scanner.testSecHeaders(ctx, server.URL)
 	t.Logf("SecHeaders findings: %d", len(findings))
 }
@@ -138,7 +142,8 @@ func TestInternalScanner_testExposure_Integration(t *testing.T) {
 		t.Fatalf("NewInternalScanner() error = %v", err)
 	}
 
-	ctx := context.Background()
+	ctx, cancel := integrationContext(t)
+	defer cancel()
 	findings := scanner.testExposure(ctx, server.URL)
 	t.Logf("Exposure findings: %d", len(findings))
 }
@@ -157,7 +162,8 @@ func TestInternalScanner_testCloud_Integration(t *testing.T) {
 		t.Fatalf("NewInternalScanner() error = %v", err)
 	}
 
-	ctx := context.Background()
+	ctx, cancel := integrationContext(t)
+	defer cancel()
 	findings := scanner.testCloud(ctx, "https://example.com")
 	t.Logf("Cloud findings: %d", len(findings))
 }
@@ -176,7 +182,8 @@ func TestInternalScanner_testTLS_Integration(t *testing.T) {
 		t.Fatalf("NewInternalScanner() error = %v", err)
 	}
 
-	ctx := context.Background()
+	ctx, cancel := integrationContext(t)
+	defer cancel()
 	findings := scanner.testTLS(ctx, "https://example.com")
 	t.Logf("TLS findings: %d", len(findings))
 }
@@ -199,7 +206,8 @@ func TestInternalScanner_testGraphQL_Integration(t *testing.T) {
 		t.Fatalf("NewInternalScanner() error = %v", err)
 	}
 
-	ctx := context.Background()
+	ctx, cancel := integrationContext(t)
+	defer cancel()
 	findings := scanner.testGraphQL(ctx, server.URL)
 	t.Logf("GraphQL findings: %d", len(findings))
 }
@@ -218,7 +226,17 @@ func TestInternalScanner_testSmuggling_Integration(t *testing.T) {
 		t.Fatalf("NewInternalScanner() error = %v", err)
 	}
 
-	ctx := context.Background()
+	ctx, cancel := integrationContext(t)
+	defer cancel()
 	findings := scanner.testSmuggling(ctx, "https://example.com")
 	t.Logf("Smuggling findings: %d", len(findings))
+}
+
+// integrationTimeout bounds a network-bound integration test so a stalled
+// remote host fails the test instead of hanging the whole package.
+const integrationTimeout = 45 * time.Second
+
+func integrationContext(t *testing.T) (context.Context, context.CancelFunc) {
+	t.Helper()
+	return context.WithTimeout(context.Background(), integrationTimeout)
 }

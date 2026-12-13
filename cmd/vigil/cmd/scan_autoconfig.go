@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"net/url"
 	"os"
-	"path/filepath"
 	"strings"
 	"time"
 
@@ -80,11 +79,12 @@ func autoConfig(cmd *cobra.Command, targets []string) {
 		}
 	}
 
-	// 6. Auto-enable checkpoint for long scans
-	if checkpointPath == "" && !cmd.Flags().Changed("checkpoint") {
-		if timeout > 5*time.Minute || len(targets) > 3 {
-			checkpointPath = filepath.Join(os.TempDir(), "vigil-checkpoint.json")
-			resumePath = checkpointPath
+	// 6. Back off automatically when the target advertises rate limiting, so
+	// a scan does not get the client blocked. An explicit --rate/--speed wins.
+	if !cmd.Flags().Changed("rate") && speed == "" {
+		if limited, why := probeRateLimited(target); limited {
+			ratePerSec = autoRateLimitPerSec
+			fmt.Fprintf(os.Stderr, "[auto] %s: limiting to %.0f req/s (override with --rate or --speed)\n", why, ratePerSec)
 		}
 	}
 
@@ -99,6 +99,36 @@ func autoConfig(cmd *cobra.Command, targets []string) {
 	if !cmd.Flags().Changed("crawl-states") && !noDiscovery {
 		crawlStates = true
 	}
+}
+
+// autoRateLimitPerSec is the request cap applied when the target announces
+// rate limiting during recon.
+const autoRateLimitPerSec = 10
+
+// probeRateLimited reports whether the target advertises rate limiting: a 429
+// response or X-RateLimit-* / Retry-After headers. It returns a short reason.
+func probeRateLimited(target string) (bool, string) {
+	client := &http.Client{
+		Timeout: 5 * time.Second,
+		Transport: &http.Transport{
+			TLSClientConfig: &tls.Config{InsecureSkipVerify: insecure},
+		},
+	}
+	resp, err := client.Get(target)
+	if err != nil {
+		return false, ""
+	}
+	resp.Body.Close()
+	if resp.StatusCode == http.StatusTooManyRequests {
+		return true, "target answered 429"
+	}
+	for name := range resp.Header {
+		lower := strings.ToLower(name)
+		if strings.HasPrefix(lower, "x-ratelimit") || strings.HasPrefix(lower, "ratelimit") || lower == "retry-after" {
+			return true, "target advertises rate limiting (" + name + ")"
+		}
+	}
+	return false, ""
 }
 
 // probeAPISpec probes common API spec paths and returns the first valid one.
@@ -125,7 +155,7 @@ func probeAPISpec(target string) string {
 	client := &http.Client{
 		Timeout: 3 * time.Second,
 		Transport: &http.Transport{
-			TLSClientConfig: &tls.Config{InsecureSkipVerify: true},
+			TLSClientConfig: &tls.Config{InsecureSkipVerify: insecure},
 		},
 	}
 
@@ -162,7 +192,7 @@ func isSPA(target string) bool {
 	client := &http.Client{
 		Timeout: 5 * time.Second,
 		Transport: &http.Transport{
-			TLSClientConfig: &tls.Config{InsecureSkipVerify: true},
+			TLSClientConfig: &tls.Config{InsecureSkipVerify: insecure},
 		},
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)

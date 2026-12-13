@@ -5,6 +5,8 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"net"
+	"net/url"
 	"sort"
 	"strings"
 	"time"
@@ -386,4 +388,146 @@ func (f Findings) CountBySeverity() map[Severity]int {
 		counts[finding.Severity]++
 	}
 	return counts
+}
+
+// canonicalURL normalises a URL so cosmetic variants of the same endpoint
+// (host case, default port, fragment, trailing slash, query-param order)
+// compare equal. Unparseable input is returned trimmed and lower-cased.
+func canonicalURL(raw string) string {
+	raw = strings.TrimSpace(raw)
+	u, err := url.Parse(raw)
+	if err != nil || u.Host == "" {
+		return strings.ToLower(raw)
+	}
+	u.Scheme = strings.ToLower(u.Scheme)
+	host := strings.ToLower(u.Hostname())
+	port := u.Port()
+	if (u.Scheme == "http" && port == "80") || (u.Scheme == "https" && port == "443") {
+		port = ""
+	}
+	if port != "" {
+		host = net.JoinHostPort(host, port)
+	}
+	u.Host = host
+	u.Fragment = ""
+	if u.Path != "/" {
+		u.Path = strings.TrimRight(u.Path, "/")
+	}
+	u.RawPath = ""
+	u.RawQuery = u.Query().Encode() // Encode sorts by key
+	return u.String()
+}
+
+// vulnClass reduces a finding type to its vulnerability family so that the
+// same bug reported under different labels by different engines collapses:
+// "SQL Injection (Error-Based)" and "sql-injection" and "SQL Injection" all
+// become "sqlinjection". Only the technique suffix in parentheses and
+// punctuation/case are ignored; distinct classes stay distinct.
+func vulnClass(t string) string {
+	if i := strings.Index(t, "("); i > 0 {
+		t = t[:i]
+	}
+	var b strings.Builder
+	for _, r := range strings.ToLower(t) {
+		if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') {
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
+}
+
+// consolidationKey identifies "the same bug at the same place" across engines.
+func (f *Finding) consolidationKey() string {
+	return vulnClass(f.Type) + "|" + canonicalURL(f.URL) + "|" + strings.ToLower(strings.TrimSpace(f.Parameter))
+}
+
+// detectorName is the engine label recorded in the detected_by metadata.
+func (f *Finding) detectorName() string {
+	if f.Tool != "" {
+		return f.Tool
+	}
+	return "native"
+}
+
+// Consolidate is the cross-source deduplication pass: it merges findings that
+// describe the same bug (same vulnerability class, canonical URL and
+// parameter) even when they come from different engines — native detectors,
+// the template engine, or external tools such as sqlmap/dalfox/nuclei — and
+// then collapses same-root-cause findings across URLs (MergeSameRoot).
+//
+// The survivor is chosen by supersedesForDedup (severity, confidence,
+// verified). Missing evidence (request/response/references/CWE...) is filled
+// in from the losers, and every contributing engine is listed in
+// Metadata["detected_by"], so corroboration by several tools is preserved
+// rather than silently dropped. It does not change DeduplicationKey, which
+// the false-positive database depends on.
+func (f Findings) Consolidate() Findings {
+	best := make(map[string]*Finding)
+	engines := make(map[string][]string)
+	order := make([]string, 0, len(f))
+
+	for _, finding := range f {
+		key := finding.consolidationKey()
+		name := finding.detectorName()
+		incumbent, ok := best[key]
+		if !ok {
+			best[key] = finding
+			order = append(order, key)
+			engines[key] = []string{name}
+			continue
+		}
+		if !containsString(engines[key], name) {
+			engines[key] = append(engines[key], name)
+		}
+		if supersedesForDedup(finding, incumbent) {
+			absorbMissing(finding, incumbent)
+			best[key] = finding
+		} else {
+			absorbMissing(incumbent, finding)
+		}
+	}
+
+	merged := make(Findings, 0, len(order))
+	for _, key := range order {
+		winner := best[key]
+		if len(engines[key]) > 1 {
+			if winner.Metadata == nil {
+				winner.Metadata = make(map[string]interface{})
+			}
+			winner.Metadata["detected_by"] = engines[key]
+		}
+		merged = append(merged, winner)
+	}
+	return merged.MergeSameRoot()
+}
+
+// absorbMissing copies evidence fields the winner lacks from the loser.
+func absorbMissing(winner, loser *Finding) {
+	if winner.Request == "" {
+		winner.Request = loser.Request
+	}
+	if winner.Response == "" {
+		winner.Response = loser.Response
+	}
+	if winner.Evidence == "" {
+		winner.Evidence = loser.Evidence
+	}
+	if winner.Remediation == "" {
+		winner.Remediation = loser.Remediation
+	}
+	if len(winner.CWE) == 0 {
+		winner.CWE = loser.CWE
+	}
+	if len(winner.References) == 0 {
+		winner.References = loser.References
+	}
+}
+
+func containsString(list []string, s string) bool {
+	for _, v := range list {
+		if v == s {
+			return true
+		}
+	}
+	return false
 }

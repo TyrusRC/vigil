@@ -598,3 +598,23 @@ func TestAnalysisResult_Fields(t *testing.T) {
 		t.Errorf("CertDaysLeft = %d", result.CertDaysLeft)
 	}
 }
+
+func TestAnalyze_ReportsMissingOCSPStapling(t *testing.T) {
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {}))
+	defer srv.Close()
+
+	a := New(nil)
+	res, err := a.Analyze(context.Background(), srv.URL, AnalyzeOptions{Timeout: 5 * time.Second, CheckCertificate: true, CheckProtocol: true, CertExpiryDays: 30})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range res.Findings {
+		if f.Type == "OCSP Stapling Not Enabled" {
+			if f.Severity != core.SeverityLow || len(f.CWE) == 0 || f.CWE[0] != "CWE-299" {
+				t.Errorf("finding = %+v", f)
+			}
+			return
+		}
+	}
+	t.Error("expected an OCSP Stapling Not Enabled finding for a server that does not staple")
+}

@@ -88,6 +88,8 @@ func (s *InternalScanner) launchURLAuthFlow(ctx context.Context, wg *sync.WaitGr
 		func() { emit(ctx, findingsChan, s.testSessTimeout(ctx, targetURL)) })
 	s.launchIf(wg, c.EnableAutocomplete,
 		func() { emit(ctx, findingsChan, s.testAutocomplete(ctx, targetURL)) })
+	s.launchIf(wg, c.EnableSensitiveURL,
+		func() { emit(ctx, findingsChan, s.testSensitiveURL(ctx, targetURL)) })
 	s.launchIf(wg, c.EnableWeakPwd && c.RegistrationURL != "",
 		func() { emit(ctx, findingsChan, s.testWeakPwd(ctx)) })
 	s.launchIf(wg, c.EnableDupReg && c.RegistrationURL != "",

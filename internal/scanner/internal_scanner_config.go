@@ -262,9 +262,10 @@ type InternalScanConfig struct {
 	IASTCallbackAddr string // Listen address for the callback server (default :7880)
 
 	// WSTG gap-fill detectors
-	EnableFmtStr       bool   // Format-string injection (WSTG-INPV-13)
+	EnableFmtStr       bool   // Format-string injection (WSTG-INJT-13)
 	EnableSessTimeout  bool   // Session timeout check (WSTG-SESS-07)
 	EnableAutocomplete bool   // Password autocomplete audit (WSTG-ATHN-05)
+	EnableSensitiveURL bool   // Credentials/tokens in URL query strings (CWE-598)
 	EnableWeakPwd      bool   // Weak password policy probe (WSTG-ATHN-07)
 	EnableDupReg       bool   // Duplicate registration probe (WSTG-IDNT-02)
 	RegistrationURL    string // Registration/signup URL for weak-pwd and dup-reg probes
@@ -414,6 +415,7 @@ func DefaultInternalConfig() *InternalScanConfig {
 		EnableFmtStr:          true,
 		EnableSessTimeout:     true,
 		EnableAutocomplete:    true,
+		EnableSensitiveURL:    true,
 		EnableWeakPwd:         false, // opt-in: submits to registration endpoint
 		EnableDupReg:          false, // opt-in: submits to registration endpoint
 	}

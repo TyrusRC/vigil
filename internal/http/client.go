@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/TyrusRC/vigil/internal/core"
+	"github.com/TyrusRC/vigil/internal/loadguard"
 	"github.com/TyrusRC/vigil/internal/scope"
 )
 
@@ -334,6 +335,10 @@ func (c *Client) PostJSON(ctx context.Context, url, jsonBody string) (*Response,
 func (c *Client) Do(ctx context.Context, req *Request) (*Response, error) {
 	if c.scope != nil && !c.scope.InScope(req.URL) {
 		return nil, fmt.Errorf("%w: %s", ErrOutOfScope, req.URL)
+	}
+	// Yield while the machine is overloaded (no-op unless loadguard.Start ran).
+	if err := loadguard.Wait(ctx); err != nil {
+		return nil, err
 	}
 	if err := c.throttle.wait(ctx); err != nil {
 		return nil, err

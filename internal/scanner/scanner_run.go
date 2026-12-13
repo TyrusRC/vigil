@@ -253,7 +253,9 @@ waitDone:
 	close(errorsChan)
 	collectWg.Wait()
 
-	result.Findings = result.Findings.Deduplicate()
+	// Native detectors, the template engine and external tools overlap;
+	// merge them by canonical bug identity, not just exact type+URL.
+	result.Findings = result.Findings.Consolidate()
 	result.Findings.SortBySeverity()
 
 	result.EndTime = time.Now()

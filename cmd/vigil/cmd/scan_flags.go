@@ -94,7 +94,7 @@ var (
 	storedXSSOpt         bool
 	noSSIInj             bool
 	noStorage            bool
-	noNuclei             bool
+	useNucleiBinary      bool
 	internalOnly         bool
 	nucleiTags           string
 	nucleiSev            string
@@ -134,7 +134,13 @@ var (
 	incremental          bool
 	headlessMode         bool
 	uiPort               int
-	noUI                 bool
+	useLiveUI            bool
+	skipDetectors        []string
+	speed                string
+	speedParamConc       int
+	speedDetectorConc    int
+	requestTimeout       time.Duration
+	listDetectors        bool
 	captureTraffic       bool
 )
 
@@ -149,6 +155,7 @@ func applyCLIFlags(internalConfig *scanner.InternalScanConfig) error {
 	if len(onlyTests) > 0 {
 		internalConfig.OnlyTests = onlyTests
 	}
+	applySpeed(internalConfig)
 	if len(onlyParams) > 0 {
 		internalConfig.OnlyParams = onlyParams
 	}

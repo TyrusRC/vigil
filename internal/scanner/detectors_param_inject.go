@@ -89,7 +89,7 @@ func (s *InternalScanner) testSQLiWithClient(ctx context.Context, targetURL stri
 			finding.WithExchange(resp.RawRequest, resp.RawResponse)
 
 			finding.WithOWASPMapping(
-				[]string{"WSTG-INPV-05"},
+				[]string{"WSTG-INJT-05"},
 				[]string{"A05:2025"},
 				[]string{"CWE-89"},
 			)
@@ -131,7 +131,7 @@ func (s *InternalScanner) testSQLiWithClient(ctx context.Context, targetURL stri
 			finding.Tool = "internal-sqli-detector"
 			finding.Remediation = "Use parameterized queries or prepared statements. Never concatenate user input into SQL queries."
 			finding.WithOWASPMapping(
-				[]string{"WSTG-INPV-05"},
+				[]string{"WSTG-INJT-05"},
 				[]string{"A05:2025"},
 				[]string{"CWE-89"},
 			)
@@ -157,7 +157,7 @@ func (s *InternalScanner) testSQLiWithClient(ctx context.Context, targetURL stri
 			finding.Tool = "internal-sqli-detector"
 			finding.Remediation = "Use parameterized queries or prepared statements. Never concatenate user input into SQL queries."
 			finding.WithOWASPMapping(
-				[]string{"WSTG-INPV-05"},
+				[]string{"WSTG-INJT-05"},
 				[]string{"A05:2025"},
 				[]string{"CWE-89"},
 			)
@@ -186,7 +186,7 @@ func (s *InternalScanner) testSQLiWithClient(ctx context.Context, targetURL stri
 			finding.Tool = "internal-sqli-detector"
 			finding.Remediation = "Use parameterized queries or prepared statements. Never concatenate user input into SQL queries."
 			finding.WithOWASPMapping(
-				[]string{"WSTG-INPV-05"},
+				[]string{"WSTG-INJT-05"},
 				[]string{"A05:2025"},
 				[]string{"CWE-89"},
 			)
@@ -217,7 +217,7 @@ func (s *InternalScanner) testSQLiWithClient(ctx context.Context, targetURL stri
 			finding.Tool = "internal-sqli-detector"
 			finding.Remediation = "Use parameterized queries or prepared statements. Never concatenate user input into SQL queries."
 			finding.WithOWASPMapping(
-				[]string{"WSTG-INPV-05"},
+				[]string{"WSTG-INJT-05"},
 				[]string{"A05:2025"},
 				[]string{"CWE-89"},
 			)

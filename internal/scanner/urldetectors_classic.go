@@ -203,7 +203,7 @@ func (s *InternalScanner) testSmuggling(ctx context.Context, targetURL string) [
 		finding.Tool = "internal-smuggling"
 		finding.Remediation = "Ensure consistent interpretation of Content-Length and Transfer-Encoding headers between frontend and backend servers."
 		finding.WithOWASPMapping(
-			[]string{"WSTG-INPV-15"},
+			[]string{"WSTG-INJT-15"},
 			[]string{"A02:2025"},
 			[]string{"CWE-444"},
 		)

@@ -128,3 +128,12 @@ func TestNewScanDir(t *testing.T) {
 		t.Errorf("temp dir not created: %v", err)
 	}
 }
+
+func TestCSVSafe(t *testing.T) {
+	cases := map[string]string{"=1+1": "'=1+1", "+cmd": "'+cmd", "@x": "'@x", "-5": "'-5", "plain": "plain", "": ""}
+	for in, want := range cases {
+		if got := csvSafe(in); got != want {
+			t.Errorf("csvSafe(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

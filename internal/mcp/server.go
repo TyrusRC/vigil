@@ -7,9 +7,11 @@ package mcp
 import (
 	"bytes"
 	"context"
+	"sort"
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/TyrusRC/vigil/internal/analysis"
 	"github.com/TyrusRC/vigil/internal/api"
 	"github.com/TyrusRC/vigil/internal/core"
 )
@@ -69,6 +71,15 @@ type findingDTO struct {
 	Severity string   `json:"severity"`
 	URL      string   `json:"url,omitempty"`
 	CWE      []string `json:"cwe,omitempty"`
+
+	// Triage fields derived from the finding alone (see internal/analysis), so
+	// an agent can prioritise and act without parsing the full report.
+	Priority string  `json:"priority"`
+	Risk     float64 `json:"risk"`
+	Class    string  `json:"class"`
+	Location string  `json:"location,omitempty"`
+	Impact   string  `json:"impact,omitempty"`
+	Fix      string  `json:"fix,omitempty"`
 }
 
 func jobToDTO(j *api.ScanJob) jobDTO {
@@ -98,14 +109,23 @@ func jobToDTO(j *api.ScanJob) jobDTO {
 func findingsToDTO(fs core.Findings) []findingDTO {
 	out := make([]findingDTO, 0, len(fs))
 	for _, f := range fs {
+		in := analysis.Describe(f)
 		out = append(out, findingDTO{
 			ID:       f.ID,
 			Title:    f.Title,
 			Severity: string(f.Severity),
 			URL:      f.URL,
 			CWE:      f.CWE,
+			Priority: in.Priority,
+			Risk:     in.Risk,
+			Class:    in.Class,
+			Location: in.Location,
+			Impact:   in.Impact,
+			Fix:      in.Fix,
 		})
 	}
+	// Most urgent first, so an agent reading the head of the list sees what matters.
+	sort.SliceStable(out, func(i, j int) bool { return out[i].Risk > out[j].Risk })
 	return out
 }
 
@@ -165,7 +185,7 @@ func registerTools(s *mcpsdk.Server, svc *api.Server) {
 
 	mcpsdk.AddTool(s, &mcpsdk.Tool{
 		Name:        "scan_findings",
-		Description: "List a completed scan's findings (id, title, severity, url, cwe). Use scan_report for full detail.",
+		Description: "List a completed scan's findings, most urgent first, each with priority (fix-now|soon|backlog|info), risk 0-100, class, location, impact and fix. Use scan_report for full detail.",
 	}, func(_ context.Context, _ *mcpsdk.CallToolRequest, in struct {
 		ScanID string `json:"scan_id"`
 	}) (*mcpsdk.CallToolResult, struct {
@@ -184,6 +204,32 @@ func registerTools(s *mcpsdk.Server, svc *api.Server) {
 			Count    int          `json:"count"`
 			Findings []findingDTO `json:"findings"`
 		}{Count: len(dtos), Findings: dtos}, nil
+	})
+
+	mcpsdk.AddTool(s, &mcpsdk.Tool{
+		Name:        "scan_attack_map",
+		Description: "Attack paths and exposed surface derived from a completed scan's findings (MITRE-style stages, chained issues).",
+	}, func(_ context.Context, _ *mcpsdk.CallToolRequest, in struct {
+		ScanID string `json:"scan_id"`
+	}) (*mcpsdk.CallToolResult, analysis.AttackMap, error) {
+		findings, err := svc.Findings(in.ScanID)
+		if err != nil {
+			return nil, analysis.AttackMap{}, err
+		}
+		return nil, analysis.BuildAttackMap(findings), nil
+	})
+
+	mcpsdk.AddTool(s, &mcpsdk.Tool{
+		Name:        "scan_threat_model",
+		Description: "STRIDE threat model of a completed scan: assets, threats and per-category risk.",
+	}, func(_ context.Context, _ *mcpsdk.CallToolRequest, in struct {
+		ScanID string `json:"scan_id"`
+	}) (*mcpsdk.CallToolResult, analysis.ThreatModel, error) {
+		findings, err := svc.Findings(in.ScanID)
+		if err != nil {
+			return nil, analysis.ThreatModel{}, err
+		}
+		return nil, analysis.BuildThreatModel(findings), nil
 	})
 
 	mcpsdk.AddTool(s, &mcpsdk.Tool{
