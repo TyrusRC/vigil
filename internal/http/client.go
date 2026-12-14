@@ -88,6 +88,7 @@ type Client struct {
 	scope           *scope.Scope
 	throttle        *throttle
 	cookieSrc       func() string
+	headerSrc       func() map[string]string
 	mu              sync.Mutex
 
 	// paramOverride, when set, makes SendPayload route through
@@ -363,6 +364,14 @@ func (c *Client) Do(ctx context.Context, req *Request) (*Response, error) {
 	// Set custom headers
 	for k, v := range c.headers {
 		httpReq.Header.Set(k, v)
+	}
+
+	// Live headers (a refreshed bearer token or CSRF token) override the
+	// static ones so a mid-scan refresh reaches every client sharing the source.
+	if c.headerSrc != nil {
+		for k, v := range c.headerSrc() {
+			httpReq.Header.Set(k, v)
+		}
 	}
 
 	// Set request-specific headers

@@ -13,6 +13,8 @@ import (
 	"time"
 )
 
+// Sessions are encrypted at rest (see seal.go) in addition to the 0600 file mode.
+
 // Saved is a login session kept on disk so a later scan (or another tool) can
 // reuse it instead of logging in again. It holds the captured cookies and
 // headers only, never the password: re-authentication still needs the login
@@ -86,6 +88,13 @@ func (s *Store) Save(sess Saved) error {
 	if err != nil {
 		return err
 	}
+	key, err := loadKey(s.dir, true)
+	if err != nil {
+		return err
+	}
+	if data, err = seal(key, data); err != nil {
+		return fmt.Errorf("encrypt session: %w", err)
+	}
 	// Write to a temp file then rename so a crash never leaves a half-written
 	// session that the next scan would load.
 	tmp, err := os.CreateTemp(s.dir, ".session-*")
@@ -120,6 +129,16 @@ func (s *Store) Load(name, host string) (Saved, error) {
 			return Saved{}, fmt.Errorf("no saved session named %q", name)
 		}
 		return Saved{}, err
+	}
+	// Only sealed files need the key; a legacy plaintext file loads without it.
+	if strings.HasPrefix(strings.TrimSpace(string(data)), sealPrefix) {
+		key, kerr := loadKey(s.dir, false)
+		if kerr != nil {
+			return Saved{}, kerr
+		}
+		if data, _, err = open(key, data); err != nil {
+			return Saved{}, fmt.Errorf("session %q: %w", name, err)
+		}
 	}
 	var sess Saved
 	if err := json.Unmarshal(data, &sess); err != nil {

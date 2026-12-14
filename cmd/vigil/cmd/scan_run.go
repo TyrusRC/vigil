@@ -126,6 +126,7 @@ func runScan(cmd *cobra.Command, args []string) error {
 	}
 
 	sessionCookies := cookies
+	savedAlive := false
 	if sessionName != "" {
 		if len(targets) == 0 {
 			return fmt.Errorf("--session needs a target to bind to")
@@ -140,10 +141,14 @@ func runScan(cmd *cobra.Command, args []string) error {
 			canary = targets[0]
 		}
 		probeCtx, probeCancel := context.WithTimeout(context.Background(), 20*time.Second)
-		warnIfSessionExpired(probeCtx, canary, sessionCookies, headerMap, insecure)
+		savedAlive = warnIfSessionExpired(probeCtx, canary, sessionCookies, headerMap, insecure)
 		probeCancel()
 	}
-	if loginURL != "" {
+	// A saved session that still works is reused; the login flags then only
+	// serve to re-authenticate if the target logs the scanner out mid-scan.
+	if loginURL != "" && sessionName != "" && savedAlive {
+		fmt.Fprintln(os.Stderr, "[*] Saved session is still valid: login skipped (kept for re-authentication)")
+	} else if loginURL != "" {
 		loginCtx, loginCancel := context.WithTimeout(context.Background(), 60*time.Second)
 		got, lerr := performLogin(loginCtx)
 		loginCancel()
@@ -242,12 +247,30 @@ func runScan(cmd *cobra.Command, args []string) error {
 	// When a login was performed, keep that session alive for the scan: poll a
 	// canary (an authenticated-only URL, default the first target) and re-run the
 	// login on logout. --login-success is the authenticated marker.
-	if loginURL != "" {
+	refreshers, rerr := buildRefreshers()
+	if rerr != nil {
+		return rerr
+	}
+	if loginURL != "" || len(refreshers) > 0 {
 		canary := sessionCheckURL
 		if canary == "" && len(targets) > 0 {
 			canary = targets[0]
 		}
-		internalConfig.Session = session.New(sessionCookies, performLogin, canary, loginSuccess)
+		var reauth session.ReauthFunc
+		if loginURL != "" {
+			reauth = performLogin
+		}
+		live := session.New(sessionCookies, reauth, canary, loginSuccess)
+		for _, r := range refreshers {
+			live.AddRefresh(r)
+		}
+		// Fetch the first tokens now so the very first request carries them.
+		initCtx, initCancel := context.WithTimeout(context.Background(), 30*time.Second)
+		if err := live.RefreshHeaders(initCtx); err != nil {
+			fmt.Fprintf(os.Stderr, "[!] Initial token fetch failed: %v\n", err)
+		}
+		initCancel()
+		internalConfig.Session = live
 		internalConfig.SessionCheckInterval = sessionCheckInterval
 		if verbose {
 			fmt.Fprintf(os.Stderr, "[*] Session keepalive: canary=%s marker=%q every %s\n",
@@ -338,11 +361,25 @@ func runScan(cmd *cobra.Command, args []string) error {
 
 	result.Authenticated = sessionCookies != "" || loginURL != "" || sessionName != "" || hasAuthorization(headerMap)
 
-	if saveSessionName != "" && len(targets) > 0 {
-		live := sessionCookies
-		if internalConfig.Session != nil {
-			live = internalConfig.Session.Cookie()
+	liveCookie := sessionCookies
+	if internalConfig.Session != nil {
+		liveCookie = internalConfig.Session.Cookie()
+	}
+	if result.Authenticated {
+		liveHeaders := make(map[string]string, len(headerMap))
+		for k, v := range headerMap {
+			liveHeaders[k] = v
 		}
+		if internalConfig.Session != nil {
+			for k, v := range internalConfig.Session.Headers() {
+				liveHeaders[k] = v
+			}
+		}
+		markAuthRequired(context.Background(), result.Findings, liveCookie, liveHeaders, insecure)
+	}
+
+	if saveSessionName != "" && len(targets) > 0 {
+		live := liveCookie
 		if serr := saveLiveSession(saveSessionName, targets[0], live, headerMap); serr != nil {
 			fmt.Fprintf(os.Stderr, "[!] Could not save session %q: %v\n", saveSessionName, serr)
 		} else {

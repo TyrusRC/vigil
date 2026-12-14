@@ -48,6 +48,11 @@ type Finding struct {
 	// exposed the issue, so a reader can verify it without the scanner.
 	Reproduce string `json:"reproduce,omitempty"`
 
+	// AuthRequired records, for an authenticated scan, whether the finding's URL
+	// needs a login (true) or answers anonymous visitors too (false). Nil means
+	// it was not checked. CVSS uses it to pick PR:L or PR:N.
+	AuthRequired *bool `json:"auth_required,omitempty"`
+
 	// Remediation
 	Remediation string   `json:"remediation,omitempty"`
 	References  []string `json:"references,omitempty"`

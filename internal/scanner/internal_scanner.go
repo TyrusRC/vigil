@@ -361,7 +361,7 @@ func NewInternalScanner(config *InternalScanConfig) (*InternalScanner, error) {
 		httpClient = httpClient.WithRateLimit(config.RateLimitPerSec)
 	}
 	if config.Session != nil {
-		httpClient = httpClient.WithCookieSource(config.Session.Cookie)
+		httpClient = httpClient.WithCookieSource(config.Session.Cookie).WithHeaderSource(config.Session.Headers)
 	}
 
 	techDetector, techErr := techstack.NewDetector()

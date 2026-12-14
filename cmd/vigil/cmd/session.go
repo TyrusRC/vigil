@@ -3,6 +3,7 @@ package cmd
 import (
 	"context"
 	"fmt"
+	"net/http"
 	"os"
 	"sort"
 	"strings"
@@ -19,6 +20,15 @@ import (
 var (
 	sessionName     string // --session: load a saved session before scanning
 	saveSessionName string // --save-session: save the live session after scanning
+
+	// Token refresh: headers that expire or rotate during a scan.
+	tokenURL    string // --token-url: JSON endpoint issuing a bearer token
+	tokenBody   string // --token-body: JSON request body for it
+	tokenPath   string // --token-path: dotted path of the token in the response
+	tokenHeader string // --token-header: header carrying the token
+	csrfURL     string // --csrf-url: page that exposes the current CSRF token
+	csrfHeader  string // --csrf-header: header carrying the CSRF token
+	csrfPattern string // --csrf-pattern: regexp whose first group is the token
 )
 
 var sessionCmd = &cobra.Command{
@@ -28,7 +38,9 @@ var sessionCmd = &cobra.Command{
 
 A saved session holds the cookies and headers captured at login, never the
 password. It is bound to the host it was saved for and stored in
-~/.vigil/sessions with owner-only permissions. Reuse it with
+~/.vigil/sessions with owner-only permissions, encrypted with AES-256-GCM
+(key: ~/.vigil/session.key, or the passphrase in VIGIL_SESSION_KEY; see
+'vigil session key'). Reuse it with
 'vigil scan --session NAME', so a long engagement logs in once.`,
 }
 
@@ -112,8 +124,32 @@ var sessionRmCmd = &cobra.Command{
 	},
 }
 
+var sessionKeyCmd = &cobra.Command{
+	Use:   "key",
+	Short: "Show where the session encryption key lives and how to back it up",
+	Args:  cobra.NoArgs,
+	RunE: func(cmd *cobra.Command, _ []string) error {
+		out := cmd.OutOrStdout()
+		if os.Getenv(session.KeyEnv) != "" {
+			fmt.Fprintf(out, "Sessions are encrypted with the passphrase in %s.\nBack that passphrase up (a password manager); vigil does not store it.\n", session.KeyEnv)
+			return nil
+		}
+		dir, err := session.DefaultDir()
+		if err != nil {
+			return err
+		}
+		fp, err := session.KeyFingerprint(dir)
+		if err != nil {
+			fmt.Fprintf(out, "No key yet: it is created the first time a session is saved (%s).\n", session.KeyFile(dir))
+			return nil
+		}
+		fmt.Fprintf(out, "Key file:    %s\nFingerprint: %s\n\nBack up this file (it opens every saved session; keep it private, mode 0600).\nWithout it saved sessions cannot be read and you log in again; nothing else is lost.\nTo move sessions to another machine copy %s and the sessions directory together.\n", session.KeyFile(dir), fp, session.KeyFile(dir))
+		return nil
+	},
+}
+
 func init() {
-	sessionCmd.AddCommand(sessionListCmd, sessionShowCmd, sessionRmCmd)
+	sessionCmd.AddCommand(sessionListCmd, sessionShowCmd, sessionRmCmd, sessionKeyCmd)
 	rootCmd.AddCommand(sessionCmd)
 }
 
@@ -175,15 +211,39 @@ func applySavedSession(name, target, cookieArg string, headerMap map[string]stri
 // warnIfSessionExpired probes the canary with the loaded session and warns when
 // it no longer looks authenticated, so the operator is not scanning as an
 // anonymous user without knowing. A failed probe is not treated as expiry.
-func warnIfSessionExpired(ctx context.Context, canary, cookie string, headerMap map[string]string, insecure bool) {
+func warnIfSessionExpired(ctx context.Context, canary, cookie string, headerMap map[string]string, insecure bool) bool {
 	if canary == "" || cookie == "" && len(headerMap) == 0 {
-		return
+		return true
 	}
 	client := vigilhttp.NewClient().WithHeaders(headerMap).WithInsecure(insecure).WithTimeout(15 * time.Second)
 	s := session.New(cookie, nil, canary, loginSuccess)
 	if !s.Alive(ctx, client.WithCookieSource(s.Cookie)) {
 		fmt.Fprintf(os.Stderr, "[!] Saved session looks expired (%s no longer shows a logged-in page). Log in again with --login-url and --save-session.\n", canary)
+		return false
 	}
+	return true
+}
+
+// buildRefreshers turns --token-* and --csrf-* into header refreshers.
+func buildRefreshers() ([]session.HeaderRefresh, error) {
+	var out []session.HeaderRefresh
+	client := &http.Client{Timeout: 30 * time.Second, Transport: loginTransport()}
+	if tokenURL != "" {
+		tr := session.TokenRequest{URL: tokenURL, Body: tokenBody, Path: tokenPath, Header: tokenHeader}
+		r, err := session.NewTokenRefresh(client, tr)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, r)
+	}
+	if csrfURL != "" {
+		r, err := session.NewCSRFRefresh(client, csrfURL, csrfHeader, csrfPattern)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, r)
+	}
+	return out, nil
 }
 
 // saveLiveSession stores the session as it is at the end of the scan. After a

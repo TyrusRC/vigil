@@ -23,6 +23,7 @@ func (c *Client) Clone() *Client {
 		scope:           c.scope,
 		throttle:        c.throttle,
 		cookieSrc:       c.cookieSrc,
+		headerSrc:       c.headerSrc,
 		paramOverride:   c.paramOverride,
 		siblingParams:   c.siblingParams,
 		recorder:        c.recorder,
@@ -40,6 +41,14 @@ func (c *Client) Clone() *Client {
 // that shares the source, with no rebuild. Shared by pointer through Clone.
 func (c *Client) WithCookieSource(fn func() string) *Client {
 	c.cookieSrc = fn
+	return c
+}
+
+// WithHeaderSource attaches a live header provider (refreshed bearer or CSRF
+// tokens). Its headers are applied to every request after the static ones and
+// before request-specific ones, so a refresh needs no client rebuild.
+func (c *Client) WithHeaderSource(fn func() map[string]string) *Client {
+	c.headerSrc = fn
 	return c
 }
 

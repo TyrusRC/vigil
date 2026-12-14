@@ -658,7 +658,31 @@ Saved sessions live in `~/.vigil/sessions` (owner-only files), hold no
 password, and are bound to their host: using one against another host is
 refused. A saved session that no longer looks logged in produces a warning
 at the start of the scan. An explicit `--cookie` or `-H` overrides the saved
-value. Scans that ran authenticated score CWE-based findings with `PR:L`.
+value. Scans that ran authenticated score CWE-based findings with `PR:L`, but
+only those whose URL needs the login: after the scan vigil fetches each finding
+URL with and without the session, so a flaw on a public page keeps `PR:N`.
+
+**Encrypted at rest.** Session files are sealed with AES-256-GCM. The key is
+`~/.vigil/session.key` (created on first save, mode 0600), or a passphrase in
+`VIGIL_SESSION_KEY` if you prefer to keep no key file. **Back the key up**:
+`vigil session key` prints its path and fingerprint. Without it saved sessions
+cannot be read and you log in again; nothing else is lost.
+
+**Login flags plus `--session`.** If the saved session still works, the login is
+skipped and the flags are kept only to log in again when the app drops you.
+
+**Tokens that expire or rotate.** Refreshed at the session-check interval and
+after a re-login, and fetched once before the first request:
+
+| Flag | Meaning |
+|---|---|
+| `--token-url URL` | POST endpoint issuing a bearer token (login or refresh call) |
+| `--token-body JSON` | Request body for it |
+| `--token-path PATH` | Dotted path of the token in the response (default `access_token`) |
+| `--token-header NAME` | Header that carries it (default `Authorization`, sent as `Bearer <token>`) |
+| `--csrf-url URL` | Page that exposes the current CSRF token |
+| `--csrf-header NAME` | Header for it (default `X-CSRF-Token`) |
+| `--csrf-pattern RE` | Regexp whose first group is the token (default: meta `csrf-token` or a hidden csrf/token input) |
 
 ### Reading a finding
 

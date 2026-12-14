@@ -8,6 +8,7 @@ package session
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"sync"
 	"time"
@@ -26,6 +27,10 @@ type Session struct {
 	reauth    ReauthFunc
 	canaryURL string // an authenticated-only URL used to detect logout
 	marker    string // substring present only while authenticated (e.g. --login-success)
+
+	refreshers []HeaderRefresh
+	headers    map[string]string // live headers from the refreshers
+	refreshes  int
 }
 
 // New builds a Session. cookie is the initial login cookie, reauth re-runs the
@@ -42,6 +47,63 @@ func (s *Session) Cookie() string {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	return s.cookie
+}
+
+// AddRefresh registers a refresher for headers that expire or rotate during a
+// scan (bearer token, CSRF token). Call it before the scan starts.
+func (s *Session) AddRefresh(r HeaderRefresh) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.refreshers = append(s.refreshers, r)
+}
+
+// Headers returns a copy of the live refreshed headers. It is the callback for
+// http.Client.WithHeaderSource.
+func (s *Session) Headers() map[string]string {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if len(s.headers) == 0 {
+		return nil
+	}
+	out := make(map[string]string, len(s.headers))
+	for k, v := range s.headers {
+		out[k] = v
+	}
+	return out
+}
+
+// Refreshes reports how many header refreshes succeeded.
+func (s *Session) Refreshes() int {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.refreshes
+}
+
+// RefreshHeaders runs every refresher and stores the results. A failed
+// refresher keeps its previous value and its error is joined into the result,
+// so one broken endpoint does not drop the other tokens.
+func (s *Session) RefreshHeaders(ctx context.Context) error {
+	s.mu.RLock()
+	refreshers, cookie := s.refreshers, s.cookie
+	s.mu.RUnlock()
+	var errs []error
+	for _, r := range refreshers {
+		got, err := r(ctx, cookie)
+		if err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		s.mu.Lock()
+		if s.headers == nil {
+			s.headers = map[string]string{}
+		}
+		for k, v := range got {
+			s.headers[k] = v
+		}
+		s.refreshes++
+		s.mu.Unlock()
+	}
+	return errors.Join(errs...)
 }
 
 // Reauths reports how many times the session was re-authenticated.
@@ -112,9 +174,13 @@ func (s *Session) Reauth(ctx context.Context) (string, error) {
 // Keepalive polls the canary every interval until ctx is cancelled, and
 // re-authenticates when the session has dropped. onEvent, when non-nil, receives
 // a human-readable note on each re-auth or failure. It is a no-op without both a
-// canary and a reauth function.
+// canary and a reauth function, unless header refreshers are registered.
 func (s *Session) Keepalive(ctx context.Context, client *http.Client, interval time.Duration, onEvent func(string)) {
-	if s.canaryURL == "" || s.reauth == nil {
+	s.mu.RLock()
+	hasRefresh := len(s.refreshers) > 0
+	s.mu.RUnlock()
+	canWatch := s.canaryURL != "" && s.reauth != nil
+	if !canWatch && !hasRefresh {
 		return
 	}
 	if interval <= 0 {
@@ -127,17 +193,23 @@ func (s *Session) Keepalive(ctx context.Context, client *http.Client, interval t
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			if s.Alive(ctx, client) {
-				continue
-			}
-			if _, err := s.Reauth(ctx); err != nil {
-				if onEvent != nil {
-					onEvent("session expired and re-authentication failed: " + err.Error())
+			if canWatch && !s.Alive(ctx, client) {
+				if _, err := s.Reauth(ctx); err != nil {
+					if onEvent != nil {
+						onEvent("session expired and re-authentication failed: " + err.Error())
+					}
+					continue
 				}
-				continue
+				if onEvent != nil {
+					onEvent("session expired mid-scan; re-authenticated")
+				}
 			}
-			if onEvent != nil {
-				onEvent("session expired mid-scan; re-authenticated")
+			// Tokens rotate or expire independently of the cookie, so refresh
+			// them every tick, not only after a logout.
+			if hasRefresh {
+				if err := s.RefreshHeaders(ctx); err != nil && onEvent != nil {
+					onEvent("token refresh failed: " + err.Error())
+				}
 			}
 		}
 	}

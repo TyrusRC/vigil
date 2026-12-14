@@ -62,3 +62,18 @@ func TestEnrichFor_SeverityFallbackIgnoresAuth(t *testing.T) {
 		t.Errorf("severity fallback must not change with authentication: %s", f.CVSSVector)
 	}
 }
+
+func TestEnrichForUsesPerFindingAccess(t *testing.T) {
+	yes, no := true, false
+	mk := func(auth *bool) *core.Finding {
+		return &core.Finding{CWE: []string{"CWE-89"}, Severity: core.SeverityCritical, AuthRequired: auth}
+	}
+	needs, public, unknown := mk(&yes), mk(&no), mk(nil)
+	EnrichFor(core.Findings{needs, public, unknown}, true)
+	if !strings.Contains(needs.CVSSVector, "/PR:L/") || !strings.Contains(unknown.CVSSVector, "/PR:L/") {
+		t.Errorf("login-gated and unchecked findings must be PR:L: %s %s", needs.CVSSVector, unknown.CVSSVector)
+	}
+	if !strings.Contains(public.CVSSVector, "/PR:N/") {
+		t.Errorf("a publicly reachable finding must stay PR:N: %s", public.CVSSVector)
+	}
+}
