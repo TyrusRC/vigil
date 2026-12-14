@@ -70,7 +70,7 @@ func (p *Progress) SetPhase(phase string) {
 func (p *Progress) Finish() {
 	if p.enabled {
 		elapsed := time.Since(p.startTime).Round(time.Second)
-		fmt.Fprintf(os.Stderr, "\n[+] Scan complete in %s | %d findings\n",
+		fmt.Fprintf(os.Stderr, "\n[+] Test phase complete in %s | %d findings\n",
 			elapsed, atomic.LoadInt64(&p.findingsCount))
 	}
 }

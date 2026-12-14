@@ -466,3 +466,14 @@ func TestIsValidExposure_LargeBodyWithLateNotFoundText(t *testing.T) {
 		t.Error("short soft-404 page accepted")
 	}
 }
+
+func TestIsValidExposureIgnoresHexColourContaining404(t *testing.T) {
+	d := &Detector{}
+	page := "<html><head><style>a {background-color: #404a77}</style></head><body>PHP Version 8</body></html>"
+	if !d.isValidExposure(&internalhttp.Response{StatusCode: 200, Body: page}) {
+		t.Fatal("a real page with a #404a77 colour was treated as a soft 404")
+	}
+	if d.isValidExposure(&internalhttp.Response{StatusCode: 200, Body: "<h1>404 Not Found</h1>"}) {
+		t.Fatal("a soft 404 page was accepted")
+	}
+}

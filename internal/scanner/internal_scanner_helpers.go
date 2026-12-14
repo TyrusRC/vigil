@@ -42,7 +42,9 @@ func paramPriority(p core.Parameter) int {
 		}
 		return 8
 	case "cookie":
-		return 4
+		// Session cookies are rarely injectable: test them after the page's own
+		// query and body parameters, with the cheap detectors only.
+		return 6
 	case "header":
 		if p.SourceURL != "" {
 			return 6

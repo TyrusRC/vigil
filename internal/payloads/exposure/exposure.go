@@ -81,6 +81,8 @@ var payloads = []Payload{
 	{Path: "phpinfo.php", Category: CategoryDebug, Severity: SeverityHigh, Description: "PHP info page", Patterns: []string{"phpinfo()", "PHP Version", "Configuration"}},
 	{Path: "php.ini", Category: CategoryConfig, Severity: SeverityHigh, Description: "PHP configuration file", Patterns: []string{"[PHP]", "extension=", "allow_url_include", "display_errors"}},
 	{Path: ".user.ini", Category: CategoryConfig, Severity: SeverityMedium, Description: "PHP per-directory configuration", Patterns: []string{"auto_prepend_file", "auto_append_file", "display_errors", "upload_max"}},
+	{Path: "setup.php", Category: CategoryDebug, Severity: SeverityHigh, Description: "Installer / database setup page left reachable", Patterns: []string{"Create / Reset Database", "Setup Check", "installation wizard", "Database Setup"}},
+	{Path: "install.php", Category: CategoryDebug, Severity: SeverityHigh, Description: "Installer page left reachable", Patterns: []string{"Installation", "installer", "Install Wizard", "Setup Wizard"}},
 	{Path: "info.php", Category: CategoryDebug, Severity: SeverityHigh, Description: "PHP info page", Patterns: []string{"phpinfo()", "PHP Version"}},
 	{Path: "test.php", Category: CategoryDebug, Severity: SeverityMedium, Description: "Test file", Patterns: []string{"<?php", "test"}},
 	{Path: "debug.php", Category: CategoryDebug, Severity: SeverityMedium, Description: "Debug file", Patterns: []string{"<?php", "debug"}},

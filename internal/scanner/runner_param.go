@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"fmt"
 	"os"
+	"strings"
 	"sync"
 	"time"
 
@@ -216,6 +217,9 @@ func (s *InternalScanner) runParamDetectors(ctx context.Context, findingsChan ch
 	}
 
 	applicable := s.applicableTests(param)
+	if isAntiForgeryToken(param.Name) {
+		applicable = onlyTests(applicable, tokenDetectors)
+	}
 
 	// Tier filter: restrict detectors per param tier (body=all, query=top5, header=sqli+cmdi).
 	if tierFilter != nil {
@@ -363,4 +367,31 @@ func (s *InternalScanner) parameterIgnored(ctx context.Context, pc *http.Client,
 		return false // cannot prove it is ignored; keep testing
 	}
 	return r3.StatusCode == r1.StatusCode && sha256.Sum256([]byte(r3.Body)) == sha256.Sum256([]byte(r1.Body))
+}
+
+// tokenDetectors are the only classes worth running on an anti-forgery token:
+// the server compares it with the session's value and does not follow, fetch,
+// include or template it, so every other class only fires on the error page a
+// bad token gets.
+var tokenDetectors = map[string]bool{"sqli": true, "xss": true}
+
+// isAntiForgeryToken reports whether a parameter name looks like a CSRF token.
+func isAntiForgeryToken(name string) bool {
+	n := strings.ToLower(name)
+	for _, marker := range []string{"csrf", "xsrf", "user_token", "authenticity_token", "__requestverificationtoken", "_token"} {
+		if strings.Contains(n, marker) {
+			return true
+		}
+	}
+	return false
+}
+
+func onlyTests(tests []paramTest, keep map[string]bool) []paramTest {
+	kept := tests[:0:0]
+	for _, t := range tests {
+		if keep[t.name] {
+			kept = append(kept, t)
+		}
+	}
+	return kept
 }

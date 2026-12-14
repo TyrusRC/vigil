@@ -4,6 +4,7 @@ package exposure
 import (
 	"context"
 	"fmt"
+	"regexp"
 	"strings"
 	"time"
 
@@ -153,6 +154,10 @@ func (d *Detector) getPayloads(opts DetectOptions) []exposure.Payload {
 // softNotFoundWindow is how much of a response is inspected for soft-404 text.
 const softNotFoundWindow = 2048
 
+// softNotFoundRe matches "not found" wording on word boundaries, so a colour
+// such as #404a77 in a stylesheet is not mistaken for an HTTP 404 message.
+var softNotFoundRe = regexp.MustCompile(`(?i)\b(?:not found|page not found|file not found|404|does not exist|cannot be found|was not found|no such file)\b`)
+
 // isValidExposure checks if the response indicates a valid file exposure.
 func (d *Detector) isValidExposure(resp *http.Response) bool {
 	// Only consider 200 OK responses
@@ -172,24 +177,9 @@ func (d *Detector) isValidExposure(resp *http.Response) bool {
 	if len(head) > softNotFoundWindow {
 		head = head[:softNotFoundWindow]
 	}
-	lowerBody := strings.ToLower(head)
-	softNotFoundPatterns := []string{
-		"not found",
-		"page not found",
-		"file not found",
-		"404",
-		"does not exist",
-		"cannot be found",
-		"was not found",
-		"no such file",
+	if softNotFoundRe.MatchString(head) {
+		return false
 	}
-
-	for _, pattern := range softNotFoundPatterns {
-		if strings.Contains(lowerBody, pattern) {
-			return false
-		}
-	}
-
 	return true
 }
 

@@ -120,3 +120,16 @@ func TestDetectorFiltersAreComplementary(t *testing.T) {
 		t.Error("sqli is a priority detector and must run in the first pass only")
 	}
 }
+
+func TestParamKeyTreatsCookieAsSessionWide(t *testing.T) {
+	a := core.Parameter{Name: "PHPSESSID", Location: "cookie", SourceURL: "https://t/a"}
+	b := core.Parameter{Name: "PHPSESSID", Location: "cookie", SourceURL: "https://t/b"}
+	if paramKey("https://t/", "GET", a) != paramKey("https://t/", "GET", b) {
+		t.Fatal("the same cookie seen on two pages must be one injection point")
+	}
+	q1 := core.Parameter{Name: "id", Location: "query", SourceURL: "https://t/a"}
+	q2 := core.Parameter{Name: "id", Location: "query", SourceURL: "https://t/b"}
+	if paramKey("https://t/", "GET", q1) == paramKey("https://t/", "GET", q2) {
+		t.Fatal("the same query name on two endpoints must stay separate")
+	}
+}

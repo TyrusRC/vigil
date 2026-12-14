@@ -69,6 +69,11 @@ func paramKey(targetURL, method string, p core.Parameter) string {
 	if p.SourceURL != "" {
 		endpoint = p.SourceURL
 	}
+	if p.Location == "cookie" || p.Location == "header" {
+		// A cookie or header is sent with every request of the session, so it
+		// is one injection point however many pages it was seen on.
+		endpoint = ""
+	}
 	if i := strings.IndexAny(endpoint, "?#"); i >= 0 {
 		endpoint = endpoint[:i]
 	}

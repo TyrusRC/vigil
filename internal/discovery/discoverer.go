@@ -7,6 +7,7 @@ import (
 	"os"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/TyrusRC/vigil/internal/core"
 	"github.com/TyrusRC/vigil/internal/http"
@@ -98,6 +99,7 @@ func (p *Pipeline) Run(ctx context.Context, targetURL string) (*DiscoveryResult,
 	var pages []pageResult
 
 	var linkParams []core.Parameter
+	failedFetches := 0
 	queue := []string{targetURL}
 	visited[targetURL] = true
 
@@ -112,7 +114,16 @@ func (p *Pipeline) Run(ctx context.Context, targetURL string) (*DiscoveryResult,
 		queue = queue[1:]
 
 		resp, fetchErr := p.client.Get(ctx, cur)
+		// A flaky target must not silently shrink the crawl: retry with a short backoff.
+		for attempt, wait := 0, 2*time.Second; fetchErr != nil && attempt < 2 && ctx.Err() == nil; attempt, wait = attempt+1, wait*2 {
+			select {
+			case <-ctx.Done():
+			case <-time.After(wait):
+			}
+			resp, fetchErr = p.client.Get(ctx, cur)
+		}
 		if fetchErr != nil {
+			failedFetches++
 			continue
 		}
 		pages = append(pages, pageResult{url: cur, resp: resp})
@@ -140,6 +151,12 @@ func (p *Pipeline) Run(ctx context.Context, targetURL string) (*DiscoveryResult,
 	}
 
 	fmt.Fprintf(os.Stderr, "[*] Crawled %d pages from %s\n", len(pages), targetURL)
+	if len(pages) == 0 {
+		fmt.Fprintf(os.Stderr, "[!] The target did not answer, so no pages were crawled and no parameters were discovered. This scan result is NOT meaningful: check connectivity and re-run.\n")
+	}
+	if failedFetches > 0 {
+		fmt.Fprintf(os.Stderr, "[!] %d page(s) could not be fetched during the crawl; parameters on them were not discovered\n", failedFetches)
+	}
 
 	// Run all discoverers on each page
 	type discoveryOutput struct {

@@ -25,7 +25,7 @@ func printTUIFindings(findings core.Findings) {
 				continue
 			}
 			idx++
-			uitui.FindingInline(idx, string(f.Severity), f.Type, f.URL, f.Parameter, f.Evidence)
+			uitui.FindingInline(idx, string(f.Severity), f.Type, f.URL, f.Parameter, f.Evidence, string(f.Confidence))
 		}
 	}
 }

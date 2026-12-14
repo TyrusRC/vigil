@@ -122,7 +122,7 @@ func runHistoryList(cmd *cobra.Command, args []string) error {
 		return nil
 	}
 	tw := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 4, 2, ' ', 0)
-	fmt.Fprintln(tw, "ID\tSTARTED\tSTATUS\tFINDINGS\tTOOL RUNS\tTARGETS")
+	fmt.Fprintln(tw, "ID\tSTARTED\tSTATUS\tFINDINGS\tEXT. TOOLS\tTARGETS")
 	for _, sc := range scans {
 		status := "interrupted"
 		if !sc.FinishedAt.IsZero() {
@@ -174,7 +174,7 @@ func runHistoryShow(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return err
 	}
-	fmt.Fprintf(out, "\nTool runs (%d)\n", len(runs))
+	fmt.Fprintf(out, "\nExternal tool runs (%d; the built-in scanner is not listed here)\n", len(runs))
 	for _, r := range runs {
 		fmt.Fprintf(out, "  %-12s ok=%-5t findings=%d %s  %s\n", r.Tool, r.Success, r.Findings,
 			r.Duration.Round(time.Millisecond), r.Target)

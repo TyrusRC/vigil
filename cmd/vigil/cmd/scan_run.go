@@ -24,6 +24,7 @@ import (
 )
 
 func runScan(cmd *cobra.Command, args []string) error {
+	runStarted := time.Now()
 	applyResourceLimits(cmd.Context())
 	if listDetectors {
 		printDetectorList(cmd.OutOrStdout())
@@ -442,6 +443,7 @@ func runScan(cmd *cobra.Command, args []string) error {
 		covSummary = ct.Summary()
 	}
 	printCoverageSummary(result, internalConfig, covSummary, errors.Is(ctx.Err(), context.DeadlineExceeded), targets)
+	fmt.Fprintf(os.Stderr, "  Run time:           %s in total (crawl, discovery, tests, verification and scoring)\n", time.Since(runStarted).Round(time.Second))
 
 	// Write detailed coverage data if requested.
 	if coveragePath != "" {

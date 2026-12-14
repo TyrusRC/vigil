@@ -119,10 +119,10 @@ type FindingCard struct {
 }
 
 // FindingInline prints a single finding as a compact inline card.
-func FindingInline(idx int, severity, findingType, url, param, evidence string) {
+func FindingInline(idx int, severity, findingType, url, param, evidence, confidence string) {
 	PrintFindingCard(FindingCard{
 		Idx: idx, Severity: severity, Type: findingType,
-		URL: url, Param: param, Evidence: evidence,
+		URL: url, Param: param, Evidence: evidence, Confidence: confidence,
 	})
 }
 
