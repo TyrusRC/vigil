@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/TyrusRC/vigil/internal/scanner"
 )
@@ -80,5 +81,28 @@ func TestSummarizeNamesLimitsList(t *testing.T) {
 	got := summarizeNames([]string{"a", "b", "c", "d"}, 2)
 	if got != "a, b, and 2 more" {
 		t.Errorf("got %q", got)
+	}
+}
+
+func TestSplitTimeout(t *testing.T) {
+	tests := []struct {
+		total        time.Duration
+		verify       bool
+		wantScan     time.Duration
+		wantVerifyIn time.Duration
+	}{
+		{10 * time.Minute, false, 10 * time.Minute, 0},
+		{10 * time.Minute, true, 8 * time.Minute, 2 * time.Minute},  // a fifth
+		{60 * time.Minute, true, 57 * time.Minute, 3 * time.Minute}, // capped at verifyTimeout
+		{time.Minute, true, 48 * time.Second, 12 * time.Second},
+	}
+	for _, tt := range tests {
+		scan, ver := splitTimeout(tt.total, tt.verify)
+		if scan != tt.wantScan || ver != tt.wantVerifyIn {
+			t.Errorf("splitTimeout(%v,%v) = %v,%v want %v,%v", tt.total, tt.verify, scan, ver, tt.wantScan, tt.wantVerifyIn)
+		}
+		if scan+ver != tt.total {
+			t.Errorf("budgets must add up to the total for %v", tt.total)
+		}
 	}
 }

@@ -18,6 +18,20 @@ import (
 // verifyTimeout bounds the whole verification pass, independent of the scan.
 const verifyTimeout = 3 * time.Minute
 
+// verifyShare is the largest fraction of --timeout that verification may take.
+const verifyShare = 5 // one fifth
+
+// splitTimeout divides the total run time between scanning and verification.
+// Verification gets up to verifyTimeout but never more than a fifth of the
+// total, so short runs still spend most of their time scanning.
+func splitTimeout(total time.Duration, verify bool) (scan, verification time.Duration) {
+	if !verify {
+		return total, 0
+	}
+	verification = min(verifyTimeout, total/verifyShare)
+	return total - verification, verification
+}
+
 func runVerification(ctx context.Context, findings core.Findings, headerMap map[string]string, sessionCookies string) {
 	client := httpx.NewClient().
 		WithHeaders(headerMap).

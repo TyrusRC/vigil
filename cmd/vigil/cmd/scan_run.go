@@ -271,7 +271,10 @@ func runScan(cmd *cobra.Command, args []string) error {
 		registerTools(s)
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	// --timeout is the total run time: verification gets its share up front so
+	// a scan that uses all of its time cannot push the run past the limit.
+	scanBudget, verifyBudget := splitTimeout(timeout, verifyFindings)
+	ctx, cancel := context.WithTimeout(context.Background(), scanBudget)
 	defer cancel()
 
 	sigChan := make(chan os.Signal, 1)
@@ -319,7 +322,7 @@ func runScan(cmd *cobra.Command, args []string) error {
 	if verifyFindings {
 		// The scan context may already be spent (a scan that ran to its
 		// timeout), which would silently skip every verification round.
-		verifyCtx, verifyCancel := context.WithTimeout(context.Background(), verifyTimeout)
+		verifyCtx, verifyCancel := context.WithTimeout(context.Background(), verifyBudget)
 		runVerification(verifyCtx, result.Findings, headerMap, sessionCookies)
 		verifyCancel()
 	}

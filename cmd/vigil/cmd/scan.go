@@ -50,7 +50,7 @@ Examples:
 func init() {
 	rootCmd.AddCommand(scanCmd)
 
-	scanCmd.Flags().DurationVarP(&timeout, "timeout", "t", 30*time.Minute, "Scan timeout")
+	scanCmd.Flags().DurationVarP(&timeout, "timeout", "t", 30*time.Minute, "Total run time limit, including verification (--verify)")
 	scanCmd.Flags().IntVarP(&concurrency, "concurrency", "c", 3, "Number of concurrent tools")
 	scanCmd.Flags().IntVar(&maxCPU, "max-cpu", 0, "Max CPU cores the scan may use (default: half of the cores; the scan also runs at low priority)")
 	scanCmd.Flags().BoolVar(&noLoadGuard, "no-load-guard", false, "Do not pause requests when the machine CPU is above 85%")

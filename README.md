@@ -639,6 +639,15 @@ urgent first, each with `priority` (fix-now/soon/backlog/info), `risk`, `class`,
 Point `--state-file` at the same file a `vigil web` uses to share scan state
 between them.
 
+### Reading a finding
+
+Every finding in the JSON report carries a `reproduce` field: a single-quoted,
+paste-safe `curl` command that replays the request which exposed the issue, so
+you can confirm it without vigil. Internal detector ids are shown as readable
+titles, and the end-of-scan summary lists finding types that repeat (for
+example `Missing Security Header x10`) so they do not bury the rest. The
+findings themselves are never merged or dropped.
+
 ---
 
 ## Headless / two-identity probes
@@ -783,6 +792,8 @@ vigil scan "$TARGET_URL" --format json,junit --output-dir report \
   parameters that were not tested (cut by a per-tier limit or not reached
   before the time limit), says when the scan ended at its time limit, and
   prints a next-step command (`-t 30m` or `--param NAME`).
+- **One time limit** — `-t` is the total run time and includes `--verify`:
+  verification gets up to a fifth of it (max 3 minutes) up front.
 - **Fair scheduling** — parameter injection may use 60% of the scan time, so
   URL-level checks (headers, cookies, exposure, TLS) always get their turn;
   a parameter shared by several crawled pages is queued once.

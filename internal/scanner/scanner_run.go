@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/TyrusRC/vigil/internal/analysis"
 	"github.com/TyrusRC/vigil/internal/checkpoint"
 	"github.com/TyrusRC/vigil/internal/core"
 	"github.com/TyrusRC/vigil/internal/detection/techstack"
@@ -259,6 +260,7 @@ waitDone:
 	// Native detectors, the template engine and external tools overlap;
 	// merge them by canonical bug identity, not just exact type+URL.
 	result.Findings = result.Findings.Consolidate()
+	analysis.Present(result.Findings)
 	result.Findings.SortBySeverity()
 
 	result.EndTime = time.Now()

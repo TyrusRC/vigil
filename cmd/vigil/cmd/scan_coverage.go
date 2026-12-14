@@ -8,6 +8,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/TyrusRC/vigil/internal/analysis"
 	"github.com/TyrusRC/vigil/internal/core"
 	"github.com/TyrusRC/vigil/internal/scanner"
 )
@@ -15,6 +16,9 @@ import (
 // printCoverageSummary prints what was tested, what was skipped, and why.
 // This makes a zero-flag scan trustworthy: the result is never silently
 // incomplete — the user sees exactly what coverage they got.
+// repeatedTypeMin is how often a finding type must recur to get a summary line.
+const repeatedTypeMin = 3
+
 func printCoverageSummary(result *scanner.ScanResult, cfg *scanner.InternalScanConfig, cov scanner.CoverageSummary, endedByTimeout bool, targets []string) {
 	w := os.Stderr
 
@@ -38,6 +42,9 @@ func printCoverageSummary(result *scanner.ScanResult, cfg *scanner.InternalScanC
 		fmt.Fprintf(w, " (%s)", strings.Join(parts, ", "))
 	}
 	fmt.Fprintln(w, "")
+	for _, g := range analysis.RepeatedTypes(result.Findings, repeatedTypeMin) {
+		fmt.Fprintf(w, "    repeated:         %s x%d (%s)\n", g.Type, g.Count, summarizeNames(g.Subjects, 4))
+	}
 
 	// Tools run
 	fmt.Fprintf(w, "  Tools run:          %d", result.ToolsRun)

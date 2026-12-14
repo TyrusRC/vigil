@@ -44,6 +44,10 @@ type Finding struct {
 	CVSS       float64  `json:"cvss,omitempty"`
 	CVSSVector string   `json:"cvss_vector,omitempty"`
 
+	// Reproduce is a ready-to-run curl command that replays the request which
+	// exposed the issue, so a reader can verify it without the scanner.
+	Reproduce string `json:"reproduce,omitempty"`
+
 	// Remediation
 	Remediation string   `json:"remediation,omitempty"`
 	References  []string `json:"references,omitempty"`
