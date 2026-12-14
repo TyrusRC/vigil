@@ -231,8 +231,27 @@ func printParameterCoverage(w io.Writer, cov scanner.CoverageSummary, endedByTim
 
 // summarizeNames joins up to limit names and notes how many were left out.
 func summarizeNames(names []string, limit int) string {
-	if len(names) <= limit {
-		return strings.Join(names, ", ")
+	shown := make([]string, 0, limit)
+	for i, n := range names {
+		if i == limit {
+			break
+		}
+		shown = append(shown, shortenName(n, maxNameWidth))
 	}
-	return fmt.Sprintf("%s, and %d more", strings.Join(names[:limit], ", "), len(names)-limit)
+	if len(names) <= limit {
+		return strings.Join(shown, ", ")
+	}
+	return fmt.Sprintf("%s, and %d more", strings.Join(shown, ", "), len(names)-limit)
+}
+
+// maxNameWidth keeps one long value (a URL) from stretching a summary line.
+const maxNameWidth = 40
+
+// shortenName cuts s to at most width characters, marking the cut with "...".
+func shortenName(s string, width int) string {
+	r := []rune(s)
+	if len(r) <= width {
+		return s
+	}
+	return string(r[:width-3]) + "..."
 }

@@ -106,3 +106,14 @@ func TestSplitTimeout(t *testing.T) {
 		}
 	}
 }
+
+func TestSummarizeNamesShortensLongValues(t *testing.T) {
+	long := "https://www.netsparker.com/blog/web-security/sql-injection-cheat-sheet/"
+	got := summarizeNames([]string{"a", long, "c"}, 2)
+	if strings.Contains(got, "cheat-sheet") || !strings.Contains(got, "...") {
+		t.Errorf("long value not shortened: %q", got)
+	}
+	if !strings.HasSuffix(got, "and 1 more") {
+		t.Errorf("overflow count missing: %q", got)
+	}
+}
