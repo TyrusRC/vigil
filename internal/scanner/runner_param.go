@@ -21,7 +21,7 @@ import (
 // tierFilter, when non-nil, restricts which detector classes run. Pass
 // nil to run all applicable detectors (full tier). This enables tiered
 // testing: body params get all detectors, headers get only sqli+cmdi.
-func (s *InternalScanner) runParameterTests(ctx context.Context, wg *sync.WaitGroup, findingsChan chan<- *core.Finding, params []core.Parameter, targetURL, method string, scanClient *http.Client, prog *Progress, tierFilter map[string]bool) {
+func (s *InternalScanner) runParameterTests(ctx context.Context, wg *sync.WaitGroup, findingsChan chan<- *core.Finding, params []core.Parameter, targetURL, method string, scanClient *http.Client, prog *Progress, tierFilter detectorFilter) {
 	concurrency := s.config.ParamConcurrency
 	if concurrency <= 0 {
 		concurrency = 5
@@ -164,7 +164,7 @@ func (s *InternalScanner) applicableTests(param core.Parameter) []paramTest {
 // routes through SendPayloadAt, injecting the payload at the correct
 // location (JSON body, path segment, header, XML, cookie, query) without
 // any detector code changes.
-func (s *InternalScanner) runParamDetectors(ctx context.Context, findingsChan chan<- *core.Finding, targetURL string, param core.Parameter, method string, scanClient *http.Client, siblings []core.Parameter, tierFilter map[string]bool) {
+func (s *InternalScanner) runParamDetectors(ctx context.Context, findingsChan chan<- *core.Finding, targetURL string, param core.Parameter, method string, scanClient *http.Client, siblings []core.Parameter, tierFilter detectorFilter) {
 	pc := scanClient.ForParam(param).WithSiblings(siblings)
 
 	// SPA catch-all pre-check: send two probes with unrelated values. If
@@ -221,7 +221,7 @@ func (s *InternalScanner) runParamDetectors(ctx context.Context, findingsChan ch
 	if tierFilter != nil {
 		var filtered []paramTest
 		for _, t := range applicable {
-			if tierFilter[t.name] {
+			if tierFilter(t.name) {
 				filtered = append(filtered, t)
 			}
 		}

@@ -415,13 +415,8 @@ func (s *InternalScanner) Scan(ctx context.Context, target *core.Target, scanCon
 		tier3, dropped = capTier(tier3, maxTier3Params, dropped)
 		s.recordSchedule(targetURL, [][]core.Parameter{tier1, tier2, tier3}, dropped)
 
-		tier2Filter := map[string]bool{
-			"sqli": true, "xss": true, "cmdi": true, "ssrf": true, "lfi": true,
-			"ssti": true, "nosql": true, "redirect": true,
-		}
-		tier3Filter := map[string]bool{
-			"sqli": true, "cmdi": true, "ssti": true,
-		}
+		priorityFilter := onlyDetectors(priorityDetectors)
+		tier3Filter := onlyDetectors(map[string]bool{"sqli": true, "cmdi": true, "ssti": true})
 
 		// Parameter tests get a share of the scan's time. The cheap, high-value
 		// URL-level checks (headers, exposure, cookies, TLS) run after this phase
@@ -430,14 +425,14 @@ func (s *InternalScanner) Scan(ctx context.Context, target *core.Target, scanCon
 		defer paramCancel()
 
 		if len(tier1) > 0 {
-			fmt.Fprintf(os.Stderr, "[*] Phase 1a: body params — all detectors (%d)...\n", len(tier1))
-			s.runParameterTests(paramCtx, &wg, findingsChan, tier1, targetURL, method, scanClient, prog, nil)
+			fmt.Fprintf(os.Stderr, "[*] Phase 1a: body params — priority detectors (%d)...\n", len(tier1))
+			s.runParameterTests(paramCtx, &wg, findingsChan, tier1, targetURL, method, scanClient, prog, priorityFilter)
 			wg.Wait()
 			flushPartialFindings(&findingsMu, &collectedFindings, partialDir)
 		}
 		if len(tier2) > 0 {
 			fmt.Fprintf(os.Stderr, "[*] Phase 1b: query/path/cookie — top 5 detectors (%d)...\n", len(tier2))
-			s.runParameterTests(paramCtx, &wg, findingsChan, tier2, targetURL, method, scanClient, prog, tier2Filter)
+			s.runParameterTests(paramCtx, &wg, findingsChan, tier2, targetURL, method, scanClient, prog, priorityFilter)
 			wg.Wait()
 			flushPartialFindings(&findingsMu, &collectedFindings, partialDir)
 		}
@@ -445,6 +440,15 @@ func (s *InternalScanner) Scan(ctx context.Context, target *core.Target, scanCon
 			fmt.Fprintf(os.Stderr, "[*] Phase 1c: headers/noise — sqli+cmdi only (%d)...\n", len(tier3))
 			s.runParameterTests(paramCtx, &wg, findingsChan, tier3, targetURL, method, scanClient, prog, tier3Filter)
 			wg.Wait()
+		}
+		// Breadth first: every parameter has had the detectors most likely to
+		// find something. Only now spend the remaining time on the long tail of
+		// detectors for body parameters (progress already counted them).
+		if len(tier1) > 0 {
+			fmt.Fprintf(os.Stderr, "[*] Phase 1d: body params — remaining detectors (%d)...\n", len(tier1))
+			s.runParameterTests(paramCtx, &wg, findingsChan, tier1, targetURL, method, scanClient, nil, exceptDetectors(priorityDetectors))
+			wg.Wait()
+			flushPartialFindings(&findingsMu, &collectedFindings, partialDir)
 		}
 	}
 	flushPartialFindings(&findingsMu, &collectedFindings, partialDir)

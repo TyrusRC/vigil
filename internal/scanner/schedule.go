@@ -100,3 +100,23 @@ func (s *InternalScanner) resetScheduledParams() {
 		return true
 	})
 }
+
+// priorityDetectors are the classes most likely to find something on any
+// parameter; they run on every parameter before the long tail does.
+var priorityDetectors = map[string]bool{
+	"sqli": true, "xss": true, "cmdi": true, "ssrf": true, "lfi": true,
+	"ssti": true, "nosql": true, "redirect": true,
+}
+
+// detectorFilter decides whether a detector class runs; nil runs all of them.
+type detectorFilter func(name string) bool
+
+// onlyDetectors allows exactly the named classes.
+func onlyDetectors(names map[string]bool) detectorFilter {
+	return func(name string) bool { return names[name] }
+}
+
+// exceptDetectors allows every class except the named ones.
+func exceptDetectors(names map[string]bool) detectorFilter {
+	return func(name string) bool { return !names[name] }
+}

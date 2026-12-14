@@ -794,6 +794,10 @@ vigil scan "$TARGET_URL" --format json,junit --output-dir report \
   prints a next-step command (`-t 30m` or `--param NAME`).
 - **One time limit** — `-t` is the total run time and includes `--verify`:
   verification gets up to a fifth of it (max 3 minutes) up front.
+- **Breadth first** — the highest-yield detectors (sqli, xss, cmdi, ssrf, lfi,
+  ssti, nosql, redirect) run on every parameter before the long tail of
+  detectors runs on body parameters, so a time limit cuts the least valuable
+  work first.
 - **Fair scheduling** — parameter injection may use 60% of the scan time, so
   URL-level checks (headers, cookies, exposure, TLS) always get their turn;
   a parameter shared by several crawled pages is queued once.

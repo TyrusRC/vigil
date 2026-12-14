@@ -108,3 +108,15 @@ func TestResetScheduledParamsAllowsANewRun(t *testing.T) {
 		t.Fatalf("after reset the parameter must be schedulable again, got %d", len(got))
 	}
 }
+
+func TestDetectorFiltersAreComplementary(t *testing.T) {
+	only, except := onlyDetectors(priorityDetectors), exceptDetectors(priorityDetectors)
+	for _, name := range []string{"sqli", "xss", "cmdi", "emailinj", "htmlinj", "domclobber", "unknown"} {
+		if only(name) == except(name) {
+			t.Errorf("%q must run in exactly one of the two passes", name)
+		}
+	}
+	if !only("sqli") || except("sqli") {
+		t.Error("sqli is a priority detector and must run in the first pass only")
+	}
+}
