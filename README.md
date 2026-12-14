@@ -779,7 +779,16 @@ vigil scan "$TARGET_URL" --format json,junit --output-dir report \
   (OpenAPI/Swagger), SPA frameworks (React/Angular/Vue), and tech stack.
   Enables the right detectors, crawl mode, and tools automatically.
 - **Coverage summary** — every scan reports what was tested and what was
-  skipped (and why), so the result is never silently incomplete.
+  skipped (and why), so the result is never silently incomplete. It lists
+  parameters that were not tested (cut by a per-tier limit or not reached
+  before the time limit), says when the scan ended at its time limit, and
+  prints a next-step command (`-t 30m` or `--param NAME`).
+- **Fair scheduling** — parameter injection may use 60% of the scan time, so
+  URL-level checks (headers, cookies, exposure, TLS) always get their turn;
+  a parameter shared by several crawled pages is queued once.
+- **CVSS v4.0** — findings without an external score get a v4.0 vector and
+  score from the [go-cvss](https://github.com/pandatix/go-cvss) library.
+  Scores supplied by NVD or nuclei are kept as they are.
 - **AI-based finding triage** (Haruspex) — per-finding "real vs noise"
   probability scoring, reducing manual triage.
 - **Two-identity IDOR/BOLA** as a first-class, native capability.

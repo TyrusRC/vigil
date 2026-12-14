@@ -4,6 +4,8 @@ import (
 	"context"
 	"crypto/sha256"
 	"fmt"
+	neturl "net/url"
+	"strings"
 	"time"
 
 	"github.com/TyrusRC/vigil/internal/http"
@@ -24,7 +26,11 @@ func detectSPACatchAll(ctx context.Context, client *http.Client, targetURL strin
 	probeCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 
-	rootResp, err := client.Get(probeCtx, targetURL)
+	base, ok := spaProbeBase(targetURL)
+	if !ok {
+		return false
+	}
+	rootResp, err := client.Get(probeCtx, base)
 	if err != nil || rootResp == nil || rootResp.StatusCode != 200 {
 		return false
 	}
@@ -35,7 +41,7 @@ func detectSPACatchAll(ctx context.Context, client *http.Client, targetURL strin
 
 	matches := 0
 	for _, probe := range probes {
-		url := targetURL + probe
+		url := base + probe
 		resp, err := client.Get(probeCtx, url)
 		if err != nil || resp == nil {
 			continue
@@ -51,4 +57,20 @@ func detectSPACatchAll(ctx context.Context, client *http.Client, targetURL strin
 func bodyHash(body string) string {
 	h := sha256.Sum256([]byte(body))
 	return fmt.Sprintf("%x", h[:8])
+}
+
+// spaProbeBase returns targetURL without its query and fragment, minus any
+// trailing slash. Probe paths must extend the path: appended to a query string
+// they only change a parameter value, which almost every server ignores, so a
+// normal dynamic page would be mistaken for a catch-all SPA shell.
+func spaProbeBase(targetURL string) (string, bool) {
+	u, err := neturl.Parse(targetURL)
+	if err != nil || u.Host == "" {
+		return "", false
+	}
+	u.RawQuery = ""
+	u.Fragment = ""
+	u.Path = strings.TrimRight(u.Path, "/")
+	u.RawPath = ""
+	return u.String(), true
 }

@@ -171,26 +171,18 @@ func (s *InternalScanner) runParamDetectors(ctx context.Context, findingsChan ch
 	// both responses have the same body hash, the server ignores this
 	// parameter entirely (SPA catch-all routing). Skip all injection
 	// detectors — they will only produce false positives.
-	if !s.config.DisableSPACheck && param.Location != core.ParamLocationPath {
-		r1, e1 := pc.SendPayload(ctx, targetURL, param.Name, "vigil_spa_probe_alpha", method)
-		r2, e2 := pc.SendPayload(ctx, targetURL, param.Name, "vigil_spa_probe_beta", method)
-		if e1 == nil && e2 == nil && r1 != nil && r2 != nil &&
-			r1.StatusCode == r2.StatusCode && len(r1.Body) > 0 {
-			h1 := sha256.Sum256([]byte(r1.Body))
-			h2 := sha256.Sum256([]byte(r2.Body))
-			if h1 == h2 {
-				if s.config.Verbose {
-					fmt.Fprintf(os.Stderr, "[*] SPA catch-all detected for param '%s' — body identical across probes, skipping injection detectors\n", param.Name)
-				}
-				if s.coverageTracker != nil {
-					s.coverageTracker.Record(CoverageRecord{
-						URL: targetURL, Parameter: param.Name,
-						Location: param.Location, Detector: "all", Status: "spa-catchall",
-					})
-				}
-				return
-			}
+	if !s.config.DisableSPACheck && param.Location != core.ParamLocationPath &&
+		s.parameterIgnored(ctx, pc, targetURL, param, method) {
+		if s.config.Verbose {
+			fmt.Fprintf(os.Stderr, "[*] SPA catch-all detected for param '%s' — body identical across probes, skipping injection detectors\n", param.Name)
 		}
+		if s.coverageTracker != nil {
+			s.coverageTracker.Record(CoverageRecord{
+				URL: targetURL, Parameter: param.Name,
+				Location: param.Location, Detector: "all", Status: "spa-catchall",
+			})
+		}
+		return
 	}
 
 	runners := map[string]func() []*core.Finding{
@@ -347,4 +339,28 @@ func (s *InternalScanner) probeIASTSinks(ctx context.Context, targetURL string, 
 			})
 		}
 	}
+}
+
+// parameterIgnored reports whether the server ignores a parameter, as an SPA
+// catch-all does. Two unrelated junk values returning the same page is not
+// enough: a numeric lookup (id=abc) answers every non-number with the same empty
+// result while still being injectable. The parameter is only treated as ignored
+// when its own value produces that same page too.
+func (s *InternalScanner) parameterIgnored(ctx context.Context, pc *http.Client, targetURL string, param core.Parameter, method string) bool {
+	r1, e1 := pc.SendPayload(ctx, targetURL, param.Name, "vigil_spa_probe_alpha", method)
+	r2, e2 := pc.SendPayload(ctx, targetURL, param.Name, "vigil_spa_probe_beta", method)
+	if e1 != nil || e2 != nil || r1 == nil || r2 == nil ||
+		r1.StatusCode != r2.StatusCode || len(r1.Body) == 0 ||
+		sha256.Sum256([]byte(r1.Body)) != sha256.Sum256([]byte(r2.Body)) {
+		return false
+	}
+	original := param.Value
+	if original == "" {
+		original = "1"
+	}
+	r3, e3 := pc.SendPayload(ctx, targetURL, param.Name, original, method)
+	if e3 != nil || r3 == nil {
+		return false // cannot prove it is ignored; keep testing
+	}
+	return r3.StatusCode == r1.StatusCode && sha256.Sum256([]byte(r3.Body)) == sha256.Sum256([]byte(r1.Body))
 }
