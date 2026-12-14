@@ -141,13 +141,14 @@ func (s *InternalScanner) Scan(ctx context.Context, target *core.Target, scanCon
 	var discoveredParams []core.Parameter
 	if s.config.EnableDiscovery && s.discoveryPipeline != nil {
 		fmt.Fprintf(os.Stderr, "[*] Running auto-discovery pipeline...\n")
-		discoveryResult, discoveryErr := s.discoveryPipeline.Run(scanCtx, targetURL)
+		discoveryStarted := time.Now()
+		discoveryResult, discoveryErr := s.discoverOnce(scanCtx, targetURL)
 		if discoveryErr != nil {
 			result.Errors = append(result.Errors, fmt.Sprintf("discovery: %v", discoveryErr))
 		} else if discoveryResult != nil {
 			discoveredParams = discoveryResult.Parameters
-			fmt.Fprintf(os.Stderr, "[+] Discovery found %d parameters from %d sources\n",
-				len(discoveredParams), len(discoveryResult.Sources))
+			fmt.Fprintf(os.Stderr, "[+] Discovery found %d parameters from %d sources in %s\n",
+				len(discoveredParams), len(discoveryResult.Sources), time.Since(discoveryStarted).Round(time.Second))
 			// Save discovered URLs for the smart tool dispatcher.
 			urls := make([]string, 0, len(discoveryResult.Sources))
 			for src := range discoveryResult.Sources {

@@ -195,7 +195,10 @@ func (d *Detector) Detect(ctx context.Context, target, param, method string, opt
 		result.TestedPayloads++
 
 		sentPayload := payload
-		if payload.DetectionMethod == ssti.MethodMath && payload.ExpectedOutput != "" {
+		// Reflection fingerprints expect short outputs such as "1", which any page
+		// contains; the sentinel pins the match to the spot the payload occupied.
+		shortReflection := payload.DetectionMethod == ssti.MethodReflection && payload.ExpectedOutput != "" && len(payload.ExpectedOutput) <= 2
+		if (payload.DetectionMethod == ssti.MethodMath && payload.ExpectedOutput != "") || shortReflection {
 			sentinel := fmt.Sprintf("st%d", time.Now().UnixNano()%1000000000)
 			sentPayload.Value = sentinel + payload.Value + sentinel
 			sentPayload.ExpectedOutput = sentinel + payload.ExpectedOutput + sentinel

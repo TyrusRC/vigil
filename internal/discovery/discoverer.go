@@ -78,6 +78,7 @@ func (p *Pipeline) Run(ctx context.Context, targetURL string) (*DiscoveryResult,
 		return result, nil
 	}
 
+	runStarted := time.Now()
 	maxPages := p.MaxCrawl
 	if maxPages <= 0 {
 		maxPages = 50
@@ -150,7 +151,7 @@ func (p *Pipeline) Run(ctx context.Context, targetURL string) (*DiscoveryResult,
 		}
 	}
 
-	fmt.Fprintf(os.Stderr, "[*] Crawled %d pages from %s\n", len(pages), targetURL)
+	fmt.Fprintf(os.Stderr, "[*] Crawled %d pages from %s in %s\n", len(pages), targetURL, time.Since(runStarted).Round(time.Second))
 	if len(pages) == 0 {
 		fmt.Fprintf(os.Stderr, "[!] The target did not answer, so no pages were crawled and no parameters were discovered. This scan result is NOT meaningful: check connectivity and re-run.\n")
 	}

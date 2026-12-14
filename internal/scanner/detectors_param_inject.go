@@ -78,7 +78,23 @@ func (s *InternalScanner) testSQLiWithClient(ctx context.Context, targetURL stri
 			if s.config.Verbose {
 				fmt.Fprintf(os.Stderr, "[+] SQLi FOUND in '%s' with payload: %s\n", paramName, payload.Value[:min(30, len(payload.Value))])
 			}
+			// A SQL error is only evidence of injection if a harmless value does
+			// not produce it too; a page that always prints the error proves nothing.
+			cleanValue := param.Value
+			if cleanValue == "" {
+				cleanValue = "1"
+			}
+			cleanConfirmed := false
+			if clean, cleanErr := client.SendPayloadAt(ctx, targetURL, param, cleanValue, method); cleanErr == nil {
+				if s.sqliDetector.AnalyzeResponse(clean.Body).IsVulnerable {
+					continue
+				}
+				cleanConfirmed = true
+			}
 			finding := core.NewFinding("SQL Injection", core.SeverityCritical)
+			if cleanConfirmed && analysis.DatabaseType != injection.DBUnknown {
+				finding.Confidence = core.ConfidenceHigh
+			}
 			finding.URL = targetURL
 			finding.Parameter = paramName
 			finding.Description = fmt.Sprintf("%s SQL Injection vulnerability detected in '%s' parameter (Database: %s)",

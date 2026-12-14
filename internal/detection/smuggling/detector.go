@@ -310,10 +310,15 @@ func (d *Detector) DetectTETE(ctx context.Context, target string, path string) *
 
 		probeResp, probeDuration, err := SendRawRequest(ctx, addr, payload, d.config.Timeout+d.config.TimingThreshold)
 		if err != nil {
+			// One slow answer is what a busy or flaky server also does; only a
+			// timeout that repeats on the same payload counts as evidence.
 			if isTimeoutError(err) {
+				if _, _, retryErr := SendRawRequest(ctx, addr, payload, d.config.Timeout+d.config.TimingThreshold); retryErr == nil || !isTimeoutError(retryErr) {
+					continue
+				}
 				result.Vulnerable = true
 				result.Confidence = 0.7
-				result.Evidence = "TE obfuscation caused timeout"
+				result.Evidence = "TE obfuscation caused a timeout on two consecutive attempts"
 				result.Request = payload
 				return result
 			}

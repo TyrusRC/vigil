@@ -540,3 +540,19 @@ func containsString(list []string, s string) bool {
 	}
 	return false
 }
+
+// ParamContextKey is the Metadata key under which the scanner records how a
+// parameter was injected, so verification can replay the same request shape.
+const ParamContextKey = "param_context"
+
+// ParamContext is the injection point of a finding: the parameter itself and
+// the other fields of its form that must be sent with it for the page to react
+// (for example a Submit button).
+type ParamContext struct {
+	Param    Parameter
+	Siblings []Parameter
+}
+
+// MarshalJSON keeps the replay context out of reports: its sibling values can
+// include live anti-forgery tokens.
+func (ParamContext) MarshalJSON() ([]byte, error) { return []byte("null"), nil }

@@ -286,6 +286,11 @@ type InternalScanner struct {
 	// scheduledParams remembers which (endpoint, method, name, location) were
 	// already queued, so a second crawled target does not re-test the same fields.
 	scheduledParams sync.Map
+
+	// discoveryByOrigin keeps the discovery result of the first target on each
+	// origin. Crawled pages of the same site share it: crawling the whole site
+	// again from every page costs about a minute each and finds the same fields.
+	discoveryByOrigin sync.Map
 	mu              sync.Mutex
 
 	// Fields populated during Scan for the smart tool dispatcher.

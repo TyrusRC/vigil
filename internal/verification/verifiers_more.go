@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/TyrusRC/vigil/internal/core"
+	"github.com/TyrusRC/vigil/internal/detection/injection"
 	httpx "github.com/TyrusRC/vigil/internal/http"
 )
 
@@ -146,6 +147,26 @@ func (sqliBooleanVerifier) Verify(ctx context.Context, f *core.Finding, client *
 				Method:    "boolean-oracle",
 				Detail:    "TRUE/FALSE conditions yield stable, materially different responses",
 			}, nil
+		}
+	}
+	return sqliErrorProof(ctx, client, f, base)
+}
+
+// sqliErrorProof confirms error-based injection: a lone quote makes the
+// database print a recognisable error that a harmless value does not.
+func sqliErrorProof(ctx context.Context, client *httpx.Client, f *core.Finding, base string) (*Proof, error) {
+	det := injection.NewSQLiDetector()
+	clean, err := client.SendPayload(ctx, f.URL, f.Parameter, base, requestMethod(f))
+	if err != nil || clean == nil || det.AnalyzeResponse(clean.Body).IsVulnerable {
+		return &Proof{Confirmed: false}, nil
+	}
+	for _, quote := range []string{"'", `"`} {
+		resp, err := client.SendPayload(ctx, f.URL, f.Parameter, base+quote, requestMethod(f))
+		if err != nil || resp == nil {
+			continue
+		}
+		if a := det.AnalyzeResponse(resp.Body); a.IsVulnerable {
+			return &Proof{Confirmed: true, Method: "error-based", Detail: "a quote triggers a database error that a harmless value does not: " + a.Evidence}, nil
 		}
 	}
 	return &Proof{Confirmed: false}, nil

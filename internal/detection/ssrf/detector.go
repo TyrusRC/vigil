@@ -189,7 +189,7 @@ func (d *Detector) Detect(ctx context.Context, target, param, method string, opt
 		}
 
 		// Check if response indicates SSRF success
-		if d.isSSRFSuccess(resp, baselineResp, payload) {
+		if d.isSSRFSuccess(resp, baselineResp, payload) && d.survivesControl(ctx, target, param, method, baselineResp, payload) {
 			finding := d.createFinding(target, param, payload, resp)
 			result.Findings = append(result.Findings, finding)
 			result.Vulnerable = true
@@ -205,6 +205,18 @@ func (d *Detector) Detect(ctx context.Context, target, param, method string, opt
 	}
 
 	return result, nil
+}
+
+// survivesControl re-sends a harmless value and checks that the "success"
+// evidence is gone. A page that stores input (a guestbook) accumulates earlier
+// payloads, so its later responses can match a pattern with no fetch having
+// happened; the same evidence in the control response proves that.
+func (d *Detector) survivesControl(ctx context.Context, target, param, method string, baseline *http.Response, payload ssrf.Payload) bool {
+	control, err := d.client.SendPayload(ctx, target, param, "https://example.com", method)
+	if err != nil {
+		return true // cannot disprove it; keep the finding
+	}
+	return !d.isSSRFSuccess(control, baseline, payload)
 }
 
 // isSSRFSuccess determines if the response indicates a successful SSRF attack.

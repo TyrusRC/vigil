@@ -3,7 +3,20 @@
 // memory, and sent as a Bearer token on every request. SSE and report-download
 // URLs carry it as ?key= because those cannot set a header.
 
-const KEY = new URLSearchParams(location.search).get('key') || ''
+// The key is moved into sessionStorage and removed from the address bar, so it
+// does not stay in the browser history or in a copied URL; a reload still works.
+const KEY = (() => {
+  const params = new URLSearchParams(location.search)
+  const fromUrl = params.get('key')
+  if (fromUrl) {
+    sessionStorage.setItem('vigil-key', fromUrl)
+    params.delete('key')
+    const rest = params.toString()
+    history.replaceState(null, '', location.pathname + (rest ? '?' + rest : '') + location.hash)
+    return fromUrl
+  }
+  return sessionStorage.getItem('vigil-key') || ''
+})()
 
 function authHeaders(extra) {
   const h = { ...extra }

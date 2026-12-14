@@ -90,6 +90,7 @@ func (s *Scanner) Scan(ctx context.Context) (*ScanResult, error) {
 			// A new run starts with nothing queued; the dedup of shared
 			// parameters only applies across the targets of one run.
 			internalScanner.resetScheduledParams()
+			internalScanner.discoveryByOrigin.Range(func(k, _ any) bool { internalScanner.discoveryByOrigin.Delete(k); return true })
 			resultMu.Lock()
 			result.ToolsRun++
 			resultMu.Unlock()
@@ -116,7 +117,7 @@ func (s *Scanner) Scan(ctx context.Context) (*ScanResult, error) {
 					findingsChan <- f
 				}
 
-				for _, target := range scanTargets {
+				for i, target := range scanTargets {
 					select {
 					case <-scanCtx.Done():
 						return
@@ -130,7 +131,9 @@ func (s *Scanner) Scan(ctx context.Context) (*ScanResult, error) {
 						continue
 					}
 
-					internalResult, err := internalScanner.Scan(scanCtx, target, config)
+					targetCtx, targetCancel := targetTimeContext(scanCtx, i < len(scanTargets)-1)
+					internalResult, err := internalScanner.Scan(targetCtx, target, config)
+					targetCancel()
 					if err != nil {
 						errorsChan <- fmt.Sprintf("internal-scanner: %v", err)
 						continue
@@ -318,4 +321,16 @@ func (s *Scanner) buildScanContext(target *core.Target) *tools.ScanContext {
 	}
 
 	return ctx
+}
+
+// targetTimeContext gives one target at most half of the time left, so the
+// first target (usually the site root, with the most parameters) cannot use up
+// the whole budget and leave the crawled pages unscanned. The last target keeps
+// whatever remains.
+func targetTimeContext(ctx context.Context, hasMoreTargets bool) (context.Context, context.CancelFunc) {
+	deadline, ok := ctx.Deadline()
+	if !ok || !hasMoreTargets {
+		return ctx, func() {}
+	}
+	return context.WithTimeout(ctx, time.Until(deadline)/2)
 }

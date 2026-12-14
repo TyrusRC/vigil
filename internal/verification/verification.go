@@ -120,7 +120,7 @@ func (e *Engine) VerifyMultiRound(ctx context.Context, findings core.Findings, r
 				break
 			}
 			ran++
-			proof, err := v.Verify(ctx, f, e.client)
+			proof, err := v.Verify(ctx, f, e.clientFor(f))
 			if err == nil && proof != nil && proof.Confirmed {
 				confirmed++
 				if confirmed == 1 {
@@ -181,4 +181,14 @@ func requestMethod(f *core.Finding) string {
 		}
 	}
 	return "GET"
+}
+
+// clientFor returns a client that sends the finding's parameter the way the
+// scanner did, including the sibling fields the page needs to react at all.
+func (e *Engine) clientFor(f *core.Finding) *httpx.Client {
+	pc, ok := f.Metadata[core.ParamContextKey].(core.ParamContext)
+	if !ok {
+		return e.client
+	}
+	return e.client.ForParam(pc.Param).WithSiblings(pc.Siblings)
 }

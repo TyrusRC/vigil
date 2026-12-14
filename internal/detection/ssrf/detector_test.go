@@ -1098,3 +1098,29 @@ func containsMetadataURL(url string) bool {
 func containsLocalhost(url string) bool {
 	return strings.Contains(url, "127.0.0.1") || strings.Contains(url, "localhost")
 }
+
+// A page that stores input (a guestbook) shows earlier content on every later
+// response; evidence that also appears for a harmless value is not a fetch.
+func TestDetect_IgnoresEvidenceThatAppearsWithoutFetch(t *testing.T) {
+	var hits int
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits++
+		if hits == 1 {
+			fmt.Fprint(w, "<html>guestbook</html>")
+			return
+		}
+		fmt.Fprint(w, "<html>guestbook: ami-0123456789abcdef0 ec2.internal</html>")
+	}))
+	defer srv.Close()
+
+	d := New(internalhttp.NewClient())
+	res, err := d.Detect(context.Background(), srv.URL, "msg", "GET", DetectOptions{
+		MaxPayloads: 3, Timeout: 2 * time.Second, TargetTypes: []ssrf.TargetType{ssrf.TargetCloud},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Vulnerable {
+		t.Fatalf("stored page content was reported as SSRF: %+v", res.Findings)
+	}
+}

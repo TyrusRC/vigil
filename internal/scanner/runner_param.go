@@ -295,6 +295,12 @@ func (s *InternalScanner) runParamDetectors(ctx context.Context, findingsChan ch
 				})
 			}
 			if len(findings) > 0 {
+				for _, f := range findings {
+					if f.Metadata == nil {
+						f.Metadata = make(map[string]interface{})
+					}
+					f.Metadata[core.ParamContextKey] = core.ParamContext{Param: param, Siblings: siblings}
+				}
 				s.confirmed.confirm(param.Name, name)
 				emit(ctx, findingsChan, findings)
 				s.recordInjectionCandidate(targetURL, param, method, name, findings[0])

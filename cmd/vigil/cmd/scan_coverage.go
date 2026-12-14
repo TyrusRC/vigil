@@ -214,7 +214,11 @@ func printParameterCoverage(w io.Writer, cov scanner.CoverageSummary, endedByTim
 	if cov.TestedParams == 0 && len(cov.DroppedParams) == 0 && len(cov.PendingParams) == 0 {
 		return
 	}
-	fmt.Fprintf(w, "  Parameters tested:  %d", cov.TestedParams)
+	if total := cov.TestedParams + len(cov.PendingParams) + len(cov.DroppedParams); total > cov.TestedParams {
+		fmt.Fprintf(w, "  Parameters tested:  %d of %d", cov.TestedParams, total)
+	} else {
+		fmt.Fprintf(w, "  Parameters tested:  %d", cov.TestedParams)
+	}
 	if endedByTimeout {
 		fmt.Fprint(w, "  (scan ended at its time limit)")
 	}
