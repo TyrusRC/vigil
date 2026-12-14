@@ -42,6 +42,19 @@ var frameworkPatterns = []frameworkPattern{
 	{Framework: "PHP", Pattern: regexp.MustCompile(`Notice: Undefined`)},
 	{Framework: "PHP", Pattern: regexp.MustCompile(`Warning: `)},
 
+	// Full Path Disclosure: a PHP warning that prints the absolute filesystem
+	// path of the script, most often from include()/require()/fopen() on a
+	// missing or unreadable file. Kept separate from the generic "PHP" family
+	// above because it is reported as a distinct, lower-severity finding —
+	// it is not an application crash, and the fix (hide error details) differs
+	// in nothing from stack-trace suppression but the data it leaks is just
+	// the server's own directory layout, not a trace of the request's logic.
+	// The path and line number are often wrapped in <b> tags (PHP's default
+	// HTML error format), so a few optional closing/opening tags sit between
+	// "in" and the path, and between the path and "on line".
+	{Framework: "PHP-FPD", Pattern: regexp.MustCompile(`\bin\s*(?:</?b>)*\s*(/[\w./-]+\.(?:php|inc))(?:\(\d+\))?\s*(?:</?b>)*\s*on line\s*(?:</?b>)*\s*\d+`)},
+	{Framework: "PHP-FPD", Pattern: regexp.MustCompile(`\bin\s*(?:</?b>)*\s*([A-Za-z]:\\[\\\w. -]+\.(?:php|inc))\s*(?:</?b>)*\s*on line\s*(?:</?b>)*\s*\d+`)},
+
 	// Node.js
 	{Framework: "Node.js", Pattern: regexp.MustCompile(`at \w+ \(/.+:\d+:\d+\)`)},
 	{Framework: "Node.js", Pattern: regexp.MustCompile(`node_modules/`)},

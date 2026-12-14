@@ -177,6 +177,17 @@ interactive terminal, when a newer release is out. Set `VIGIL_NO_UPDATE_CHECK=1`
 to turn that off. Release binaries are built by pushing a `v*` tag (see
 `.github/workflows/release.yml`).
 
+**Signed releases.** `checksums.txt` is itself signed with Ed25519
+(`checksums.txt.sig`), by a private key that exists only as a GitHub Actions
+secret — never in this repository, never on a maintainer's machine after
+generation. The matching public key is embedded in the `vigil` binary
+(`internal/update/signature.go`). `vigil update` verifies the signature before
+trusting the checksum listing at all: matching the checksum alone only proves
+the downloaded binary matches `checksums.txt`, not that `checksums.txt` itself
+is genuine, so a release whose files were substituted by anyone with
+repository or CI access but not the signing key is refused rather than
+silently installed.
+
 ### From source
 
 ```sh
@@ -683,6 +694,20 @@ after a re-login, and fetched once before the first request:
 | `--csrf-url URL` | Page that exposes the current CSRF token |
 | `--csrf-header NAME` | Header for it (default `X-CSRF-Token`) |
 | `--csrf-pattern RE` | Regexp whose first group is the token (default: meta `csrf-token` or a hidden csrf/token input) |
+
+### Default-credentials probe
+
+`--default-creds` tries a short list of well-known pairs (`admin`/`admin`,
+`admin`/`password`, `root`/`root`, ...) against `--login-url`. Off by default —
+it submits real login attempts — and requires `--login-url` to be set. A
+control attempt with credentials invented for the scan is always tried first;
+if the login form accepts that too (it can't tell success from failure), no
+finding is reported, so a form that logs everyone in either way is not
+mistaken for one that leaks a specific weak password.
+
+```sh
+vigil scan https://app.example.com --login-url https://app.example.com/login --default-creds
+```
 
 ### Reading a finding
 

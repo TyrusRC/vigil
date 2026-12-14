@@ -150,6 +150,7 @@ func init() {
 	scanCmd.Flags().BoolVar(&noWeakPwd, "no-weak-pwd", false, "Disable weak password policy probe")
 	scanCmd.Flags().BoolVar(&noDupReg, "no-dup-reg", false, "Disable duplicate registration probe")
 	scanCmd.Flags().StringVar(&registrationURL, "registration-url", "", "Registration/signup URL for weak-password and duplicate-registration probes")
+	scanCmd.Flags().BoolVar(&defaultCreds, "default-creds", false, "Probe --login-url for well-known default credential pairs (admin/admin, ...); off by default — submits real login attempts")
 	scanCmd.Flags().BoolVar(&internalOnly, "internal-only", false, "Run only the internal scanner, skip all external tools (sqlmap, dalfox, nuclei, etc.)")
 	scanCmd.Flags().StringVar(&nucleiTags, "nuclei-tags", "", "Comma-separated tag filter passed to Nuclei (e.g. cve,rce)")
 	scanCmd.Flags().StringVar(&nucleiSev, "nuclei-severity", "", "Comma-separated severity filter for Nuclei (info,low,medium,high,critical)")

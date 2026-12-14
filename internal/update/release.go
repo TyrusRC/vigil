@@ -210,8 +210,22 @@ func (c Client) download(ctx context.Context, rel *Release, goos, goarch string,
 	if !ok {
 		return nil, fmt.Errorf("release %s has no %s; refusing an unverified update", rel.Tag, checksumsAsset)
 	}
+	sig, ok := rel.asset(checksumsSigAsset)
+	if !ok {
+		return nil, fmt.Errorf("release %s has no %s; refusing an unverified update", rel.Tag, checksumsSigAsset)
+	}
 	listing, err := c.fetch(ctx, sums.URL, maxMetadataBytes, allowHosts)
 	if err != nil {
+		return nil, err
+	}
+	sigData, err := c.fetch(ctx, sig.URL, maxMetadataBytes, allowHosts)
+	if err != nil {
+		return nil, err
+	}
+	// Verify the signature before trusting anything checksums.txt says: a
+	// checksum match alone only proves the binary matches that file, not that
+	// the file itself is genuine.
+	if err := verifyChecksumsSignature(listing, sigData); err != nil {
 		return nil, err
 	}
 	want, err := expectedChecksum(listing, name)

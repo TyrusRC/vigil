@@ -33,7 +33,7 @@ var updateCmd = &cobra.Command{
 	Use:   "update",
 	Short: "Update vigil to the latest release",
 	Long: `Download the latest vigil release from GitHub, verify its SHA-256 checksum
-and replace the running binary.
+against an Ed25519-signed checksums.txt, and replace the running binary.
 
   vigil update                  install the latest release
   vigil update --check          only report whether a newer version exists

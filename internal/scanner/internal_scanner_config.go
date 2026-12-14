@@ -212,12 +212,12 @@ type InternalScanConfig struct {
 	DisableSPACheck bool
 
 	// Scan intensity
-	MaxPayloadsPerParam  int
-	IncludeWAFBypass     bool
-	ParamConcurrency     int  // max params tested in parallel (default 10)
-	DetectorConcurrency  int  // max detector classes per param in parallel (default 3)
-	MaxParams            int  // hard cap on total params to test (default 500)
-	EnableTimeBasedSQLi  bool // enable time-based blind SQLi (slow, 3s+ per probe)
+	MaxPayloadsPerParam int
+	IncludeWAFBypass    bool
+	ParamConcurrency    int  // max params tested in parallel (default 10)
+	DetectorConcurrency int  // max detector classes per param in parallel (default 3)
+	MaxParams           int  // hard cap on total params to test (default 500)
+	EnableTimeBasedSQLi bool // enable time-based blind SQLi (slow, 3s+ per probe)
 
 	// Focused test mode: when set, only the named detectors and/or params run.
 	// Empty = run everything applicable (default).
@@ -269,6 +269,7 @@ type InternalScanConfig struct {
 	EnableWeakPwd      bool   // Weak password policy probe (WSTG-ATHN-07)
 	EnableDupReg       bool   // Duplicate registration probe (WSTG-IDNT-02)
 	RegistrationURL    string // Registration/signup URL for weak-pwd and dup-reg probes
+	EnableDefaultCreds bool   // Well-known default credential probe on LoginURL (WSTG-ATHN-02); off by default, intrusive
 
 	// OnFinding is called for each finding as it's discovered (real-time UI).
 	OnFinding func(f *core.Finding)
@@ -371,19 +372,19 @@ func DefaultInternalConfig() *InternalScanConfig {
 		EnableLongPwdDoS:      false, // off by default — sends a 100k-char password POST and may trip account lockouts
 		EnableVHostEnum:       false, // off by default — issues up to 150 requests with rotated Host headers
 		VHostMaxRequests:      150,
-		EnableESI:             true, // 6 payloads × N params; gated on URL having params at all
-		EnableSolrInject:      true, // ConfirmedSolrOnly gates RCE payloads behind an error-pattern fingerprint
-		EnablePHPInject:       true, // ConfirmedPHPOnly gates high-impact sinks behind a PHP fingerprint
-		EnableJavaReflect:     true, // ConfirmedJavaOnly gates RCE payloads behind a Java fingerprint
-		EnableNodeJSInject:    true, // ConfirmedNodeOnly gates RCE payloads; supports time-blind sleep
-		EnableArgInject:       true, // per-binary error patterns confirm flag landed in argv
+		EnableESI:             true,  // 6 payloads × N params; gated on URL having params at all
+		EnableSolrInject:      true,  // ConfirmedSolrOnly gates RCE payloads behind an error-pattern fingerprint
+		EnablePHPInject:       true,  // ConfirmedPHPOnly gates high-impact sinks behind a PHP fingerprint
+		EnableJavaReflect:     true,  // ConfirmedJavaOnly gates RCE payloads behind a Java fingerprint
+		EnableNodeJSInject:    true,  // ConfirmedNodeOnly gates RCE payloads; supports time-blind sleep
+		EnableArgInject:       true,  // per-binary error patterns confirm flag landed in argv
 		EnableFileOps:         false, // off by default — sends file create/delete/tamper payloads that can modify files on vulnerable targets
-		EnableRSCInject:       true, // gated on RSC fingerprint; auto no-op on non-Next.js targets
-		EnableWebAuthn:        true, // probes the curated CommonEndpoints wordlist (cheap; auto no-op on hosts without /webauthn or /api/passkey)
-		EnableHTTP3Desync:     true, // single passive HEAD; auto no-op on hosts without Alt-Svc
-		EnableCSPAudit:        true, // 1-2 GETs; complements secheaders with policy-shape analysis
-		EnableCookieToss:      true, // single GET; passive Set-Cookie audit, no risk
-		EnableWebhookSig:      true, // probes the curated wordlist of /webhook-shaped paths; off-by-default endpoints stay 404
+		EnableRSCInject:       true,  // gated on RSC fingerprint; auto no-op on non-Next.js targets
+		EnableWebAuthn:        true,  // probes the curated CommonEndpoints wordlist (cheap; auto no-op on hosts without /webauthn or /api/passkey)
+		EnableHTTP3Desync:     true,  // single passive HEAD; auto no-op on hosts without Alt-Svc
+		EnableCSPAudit:        true,  // 1-2 GETs; complements secheaders with policy-shape analysis
+		EnableCookieToss:      true,  // single GET; passive Set-Cookie audit, no risk
+		EnableWebhookSig:      true,  // probes the curated wordlist of /webhook-shaped paths; off-by-default endpoints stay 404
 
 		EnableTimingEnum:       true,
 		EnablePasswordReset:    true,

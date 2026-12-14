@@ -7,10 +7,11 @@ import (
 	"time"
 
 	"github.com/TyrusRC/vigil/internal/core"
-	"github.com/TyrusRC/vigil/internal/detection/autocomplete"
 	"github.com/TyrusRC/vigil/internal/detection/auth"
-	"github.com/TyrusRC/vigil/internal/detection/dupreg"
+	"github.com/TyrusRC/vigil/internal/detection/autocomplete"
+	"github.com/TyrusRC/vigil/internal/detection/defaultcreds"
 	"github.com/TyrusRC/vigil/internal/detection/dnsrebinding"
+	"github.com/TyrusRC/vigil/internal/detection/dupreg"
 	"github.com/TyrusRC/vigil/internal/detection/http2advanced"
 	"github.com/TyrusRC/vigil/internal/detection/longpwd"
 	"github.com/TyrusRC/vigil/internal/detection/mfabypass"
@@ -19,8 +20,8 @@ import (
 	"github.com/TyrusRC/vigil/internal/detection/paddingoracle"
 	"github.com/TyrusRC/vigil/internal/detection/passwordreset"
 	"github.com/TyrusRC/vigil/internal/detection/sessionfixation"
-	"github.com/TyrusRC/vigil/internal/detection/sesstimeout"
 	"github.com/TyrusRC/vigil/internal/detection/sessionlifecycle"
+	"github.com/TyrusRC/vigil/internal/detection/sesstimeout"
 	"github.com/TyrusRC/vigil/internal/detection/stacktrace"
 	"github.com/TyrusRC/vigil/internal/detection/weakpwd"
 )
@@ -318,6 +319,26 @@ func (s *InternalScanner) testWeakPwd(ctx context.Context) []*core.Finding {
 		return nil
 	}
 	return findings
+}
+
+// testDefaultCreds probes the configured login form for well-known default
+// credential pairs (WSTG-ATHN-02). Opt-in and intrusive: it submits real
+// login attempts.
+func (s *InternalScanner) testDefaultCreds(ctx context.Context) []*core.Finding {
+	c := s.config
+	if c.Verbose {
+		fmt.Fprintf(os.Stderr, "[*] Testing default credentials on '%s'...\n", c.LoginURL)
+	}
+	snap := s.client.Snapshot()
+	finding, err := defaultcreds.Detect(ctx, c.LoginURL, defaultcreds.Options{
+		ProxyURL: snap.ProxyURL,
+		Insecure: snap.Insecure,
+		Timeout:  c.RequestTimeout,
+	})
+	if err != nil || finding == nil {
+		return nil
+	}
+	return []*core.Finding{finding}
 }
 
 func (s *InternalScanner) testDupReg(ctx context.Context) []*core.Finding {

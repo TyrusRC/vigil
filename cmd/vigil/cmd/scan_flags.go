@@ -108,6 +108,7 @@ var (
 	noWeakPwd            bool
 	noDupReg             bool
 	registrationURL      string
+	defaultCreds         bool
 	verifyFindings       bool
 	complianceSpec       string
 	githubRepo           string
@@ -328,6 +329,9 @@ func applyCLIFlags(internalConfig *scanner.InternalScanConfig) error {
 		if !noDupReg {
 			internalConfig.EnableDupReg = true
 		}
+	}
+	if defaultCreds && loginURL != "" {
+		internalConfig.EnableDefaultCreds = true
 	}
 
 	hdrsA, err := parseHeaderArray(authAHdr)

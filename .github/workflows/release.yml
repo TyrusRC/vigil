@@ -2,7 +2,9 @@ name: release
 
 # Publishing a tag like v1.2.3 builds every platform and creates a GitHub
 # release. `vigil update` and manual downloads fetch binaries from that release and verify
-# the files against checksums.txt.
+# the files against checksums.txt, which is itself signed with an Ed25519 key
+# held only as the VIGIL_RELEASE_SIGNING_KEY repository secret — the matching
+# public key is embedded in the vigil binary (internal/update/signature.go).
 on:
   push:
     tags: ["v*"]
@@ -24,7 +26,11 @@ jobs:
         run: make build-all VERSION="${GITHUB_REF_NAME}"
       - name: Checksums
         run: make checksums
+      - name: Sign checksums
+        env:
+          VIGIL_RELEASE_SIGNING_KEY: ${{ secrets.VIGIL_RELEASE_SIGNING_KEY }}
+        run: go run ./cmd/signrelease bin/checksums.txt bin/checksums.txt.sig
       - name: Publish release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release create "${GITHUB_REF_NAME}" bin/vigil-* bin/checksums.txt --generate-notes --title "${GITHUB_REF_NAME}"
+        run: gh release create "${GITHUB_REF_NAME}" bin/vigil-* bin/checksums.txt bin/checksums.txt.sig --generate-notes --title "${GITHUB_REF_NAME}"

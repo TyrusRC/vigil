@@ -169,10 +169,63 @@ func (a *Analyzer) Analyze(ctx context.Context, target string, opts AnalyzeOptio
 		}
 	}
 
+	// Check for weak cipher suites (RC4, 3DES, export-grade, ...). The suite
+	// negotiated above only shows what Go's own client, which already prefers
+	// strong suites, picked — it says nothing about what else the server would
+	// accept. A second handshake offering only the weak suites does.
+	if opts.CheckProtocol {
+		if weak := a.negotiatesWeakCipher(ctx, addr, opts.Timeout); weak != "" {
+			finding := a.createWeakCipherFinding(target, weak)
+			result.Findings = append(result.Findings, finding)
+			result.Vulnerable = true
+		}
+	}
+
 	// Calculate score
 	result.Score = a.calculateScore(result)
 
 	return result, nil
+}
+
+// negotiatesWeakCipher offers only insecure cipher suites (RC4, 3DES,
+// export-grade, ...) and returns the name of the one the server accepts, or
+// "" if the handshake is rejected (TLS 1.3 has no configurable suite list and
+// ignores CipherSuites entirely, so this only has an effect on 1.0–1.2).
+func (a *Analyzer) negotiatesWeakCipher(ctx context.Context, addr string, timeout time.Duration) string {
+	var weak []uint16
+	for _, cs := range tls.InsecureCipherSuites() {
+		weak = append(weak, cs.ID)
+	}
+	if len(weak) == 0 {
+		return ""
+	}
+	dialer := &net.Dialer{Timeout: timeout}
+	conn, err := tls.DialWithDialer(dialer, "tcp", addr, &tls.Config{
+		InsecureSkipVerify: true, //nolint:gosec // deliberately probing weak handshake acceptance
+		CipherSuites:       weak,
+		MaxVersion:         tls.VersionTLS12,
+	})
+	if err != nil {
+		return ""
+	}
+	defer conn.Close()
+	return tls.CipherSuiteName(conn.ConnectionState().CipherSuite)
+}
+
+// createWeakCipherFinding reports a server that accepts an insecure cipher
+// suite (RC4, 3DES, export-grade, ...) when offered no stronger alternative.
+func (a *Analyzer) createWeakCipherFinding(target, cipher string) *core.Finding {
+	finding := core.NewFinding("Weak TLS Cipher Suite", core.SeverityMedium)
+	finding.URL = target
+	finding.Description = fmt.Sprintf("The server accepts the weak cipher suite %s when no stronger suite is offered.", cipher)
+	finding.Evidence = fmt.Sprintf("Negotiated cipher: %s", cipher)
+	finding.Remediation = "Disable RC4, 3DES, and export-grade cipher suites in the TLS server configuration; keep only modern AEAD suites."
+	finding.WithOWASPMapping(
+		[]string{"WSTG-CRYP-01"},
+		[]string{"A02:2025"},
+		[]string{"CWE-327"},
+	)
+	return finding
 }
 
 // tlsVersionName returns the human-readable name of a TLS version.

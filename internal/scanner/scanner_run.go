@@ -131,7 +131,7 @@ func (s *Scanner) Scan(ctx context.Context) (*ScanResult, error) {
 						continue
 					}
 
-					targetCtx, targetCancel := targetTimeContext(scanCtx, i < len(scanTargets)-1)
+					targetCtx, targetCancel := targetTimeContext(scanCtx, i, len(scanTargets))
 					internalResult, err := internalScanner.Scan(targetCtx, target, config)
 					targetCancel()
 					if err != nil {
@@ -323,14 +323,28 @@ func (s *Scanner) buildScanContext(target *core.Target) *tools.ScanContext {
 	return ctx
 }
 
-// targetTimeContext gives one target at most half of the time left, so the
-// first target (usually the site root, with the most parameters) cannot use up
-// the whole budget and leave the crawled pages unscanned. The last target keeps
-// whatever remains.
-func targetTimeContext(ctx context.Context, hasMoreTargets bool) (context.Context, context.CancelFunc) {
+// targetTimeContext budgets one target's share of the time left. index is its
+// position in targets (0-based); total is len(targets).
+//
+// The first target — usually the site root, with the most parameters and the
+// discovery pipeline's own cost — keeps half of the time left, same as before
+// this function existed: it must not be squeezed down to a sliver just
+// because the crawl found many other pages. Every other target splits what
+// remains evenly by how many are still to come, so a site with a long tail of
+// crawled pages doesn't starve the later ones down to 0s the way a repeated
+// halving would. The last target always keeps whatever remains.
+func targetTimeContext(ctx context.Context, index, total int) (context.Context, context.CancelFunc) {
 	deadline, ok := ctx.Deadline()
-	if !ok || !hasMoreTargets {
+	remaining := total - index
+	if !ok || remaining <= 1 {
 		return ctx, func() {}
 	}
-	return context.WithTimeout(ctx, time.Until(deadline)/2)
+	left := time.Until(deadline)
+	var budget time.Duration
+	if index == 0 {
+		budget = left / 2
+	} else {
+		budget = left / time.Duration(remaining)
+	}
+	return context.WithTimeout(ctx, budget)
 }

@@ -2,7 +2,10 @@ package update
 
 import (
 	"context"
+	"crypto/ed25519"
+	"crypto/rand"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -15,6 +18,26 @@ import (
 	"testing"
 	"time"
 )
+
+// useTestSigningKey swaps the embedded release public key for a throwaway
+// one generated for this test, and returns the matching private key so the
+// test can sign its own fake checksums.txt. Restored via t.Cleanup so tests
+// never share key material or leak the real production key path.
+func useTestSigningKey(t *testing.T) ed25519.PrivateKey {
+	t.Helper()
+	pub, priv, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	orig := releasePublicKeyHex
+	releasePublicKeyHex = hex.EncodeToString(pub)
+	t.Cleanup(func() { releasePublicKeyHex = orig })
+	return priv
+}
+
+func signBase64(priv ed25519.PrivateKey, data []byte) string {
+	return base64.StdEncoding.EncodeToString(ed25519.Sign(priv, data)) + "\n"
+}
 
 func TestIsNewer(t *testing.T) {
 	cases := []struct {
@@ -57,20 +80,26 @@ func TestCheckDownloadURL(t *testing.T) {
 }
 
 // releaseServer serves a fake release whose binary is payload and whose
-// checksum listing claims listedSum.
+// checksum listing claims listedSum, signed with a throwaway test key (see
+// useTestSigningKey, called by this helper so every caller gets a valid
+// signature unless it asks for a tampered one with a nil priv).
 func releaseServer(t *testing.T, payload []byte, listedSum string) (*httptest.Server, *Release) {
 	t.Helper()
+	priv := useTestSigningKey(t)
 	name := AssetName("linux", "amd64")
+	listing := fmt.Sprintf("%s  %s\n", listedSum, name)
 	mux := http.NewServeMux()
 	mux.HandleFunc("/bin", func(w http.ResponseWriter, _ *http.Request) { w.Write(payload) })
-	mux.HandleFunc("/sums", func(w http.ResponseWriter, _ *http.Request) {
-		fmt.Fprintf(w, "%s  %s\n", listedSum, name)
+	mux.HandleFunc("/sums", func(w http.ResponseWriter, _ *http.Request) { fmt.Fprint(w, listing) })
+	mux.HandleFunc("/sums.sig", func(w http.ResponseWriter, _ *http.Request) {
+		fmt.Fprint(w, signBase64(priv, []byte(listing)))
 	})
 	srv := httptest.NewTLSServer(mux)
 	t.Cleanup(srv.Close)
 	return srv, &Release{Tag: "v9.9.9", Assets: []Asset{
 		{Name: name, URL: srv.URL + "/bin"},
 		{Name: checksumsAsset, URL: srv.URL + "/sums"},
+		{Name: checksumsSigAsset, URL: srv.URL + "/sums.sig"},
 	}}
 }
 
@@ -108,6 +137,75 @@ func TestDownloadRequiresChecksumsAsset(t *testing.T) {
 	rel := &Release{Tag: "v1.0.0", Assets: []Asset{{Name: AssetName("linux", "amd64"), URL: "https://github.com/x"}}}
 	if _, err := (Client{}).download(context.Background(), rel, "linux", "amd64", nil); err == nil {
 		t.Fatal("update without checksums accepted")
+	}
+}
+
+func TestDownloadRequiresSignatureAsset(t *testing.T) {
+	useTestSigningKey(t)
+	name := AssetName("linux", "amd64")
+	mux := http.NewServeMux()
+	mux.HandleFunc("/bin", func(w http.ResponseWriter, _ *http.Request) { w.Write([]byte("x")) })
+	mux.HandleFunc("/sums", func(w http.ResponseWriter, _ *http.Request) { fmt.Fprintf(w, "%s  %s\n", sha([]byte("x")), name) })
+	srv := httptest.NewTLSServer(mux)
+	defer srv.Close()
+	rel := &Release{Tag: "v1.0.0", Assets: []Asset{
+		{Name: name, URL: srv.URL + "/bin"},
+		{Name: checksumsAsset, URL: srv.URL + "/sums"},
+	}}
+	if _, err := (Client{HTTP: srv.Client()}).download(context.Background(), rel, "linux", "amd64", []string{mustHost(t, srv.URL)}); err == nil {
+		t.Fatal("update without a checksums signature accepted")
+	}
+}
+
+// A release whose checksums.txt matches the binary but was not signed by the
+// embedded key — the shape of a release published by someone with repo/CI
+// access but not the signing key — must be refused.
+func TestDownloadRejectsWrongSignature(t *testing.T) {
+	useTestSigningKey(t) // sets the embedded key; this test signs with a different one
+	_, wrongPriv, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	payload := []byte("new-binary")
+	name := AssetName("linux", "amd64")
+	listing := fmt.Sprintf("%s  %s\n", sha(payload), name)
+	mux := http.NewServeMux()
+	mux.HandleFunc("/bin", func(w http.ResponseWriter, _ *http.Request) { w.Write(payload) })
+	mux.HandleFunc("/sums", func(w http.ResponseWriter, _ *http.Request) { fmt.Fprint(w, listing) })
+	mux.HandleFunc("/sums.sig", func(w http.ResponseWriter, _ *http.Request) {
+		fmt.Fprint(w, signBase64(wrongPriv, []byte(listing)))
+	})
+	srv := httptest.NewTLSServer(mux)
+	defer srv.Close()
+	rel := &Release{Tag: "v9.9.9", Assets: []Asset{
+		{Name: name, URL: srv.URL + "/bin"},
+		{Name: checksumsAsset, URL: srv.URL + "/sums"},
+		{Name: checksumsSigAsset, URL: srv.URL + "/sums.sig"},
+	}}
+	if _, err := (Client{HTTP: srv.Client()}).download(context.Background(), rel, "linux", "amd64", []string{mustHost(t, srv.URL)}); err == nil {
+		t.Fatal("checksums.txt signed by the wrong key was accepted")
+	}
+}
+
+func TestVerifyChecksumsSignatureRoundTrip(t *testing.T) {
+	pub, priv, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	orig := releasePublicKeyHex
+	releasePublicKeyHex = hex.EncodeToString(pub)
+	defer func() { releasePublicKeyHex = orig }()
+
+	listing := []byte("deadbeef  vigil-linux-amd64\n")
+	sig := []byte(signBase64(priv, listing))
+	if err := verifyChecksumsSignature(listing, sig); err != nil {
+		t.Fatalf("valid signature rejected: %v", err)
+	}
+	if err := verifyChecksumsSignature([]byte("tampered\n"), sig); err == nil {
+		t.Fatal("signature verified against a different listing")
+	}
+	if err := verifyChecksumsSignature(listing, []byte("not-base64!!!")); err == nil {
+		t.Fatal("malformed signature accepted")
 	}
 }
 
@@ -208,5 +306,28 @@ func TestSettingsRoundTripAndDefaults(t *testing.T) {
 	}
 	if !LoadSettings(dir).Auto {
 		t.Fatal("setting not persisted")
+	}
+}
+
+// TestEmbeddedPublicKeyMatchesSigningSecret is a manual safety net against a
+// transcription error between the generated public key and the embedded
+// constant (exactly the class of bug a hex-digit typo would be). It only
+// runs when VIGIL_RELEASE_SIGNING_KEY is set in the environment, which it
+// never is in ordinary `go test` runs or CI — only when a maintainer runs it
+// by hand right after rotating the key, with the real seed in the shell.
+func TestEmbeddedPublicKeyMatchesSigningSecret(t *testing.T) {
+	seedB64 := os.Getenv("VIGIL_RELEASE_SIGNING_KEY")
+	if seedB64 == "" {
+		t.Skip("VIGIL_RELEASE_SIGNING_KEY not set; this check only runs manually after a key rotation")
+	}
+	seed, err := base64.StdEncoding.DecodeString(seedB64)
+	if err != nil || len(seed) != ed25519.SeedSize {
+		t.Fatalf("VIGIL_RELEASE_SIGNING_KEY is not a valid %d-byte base64 seed", ed25519.SeedSize)
+	}
+	priv := ed25519.NewKeyFromSeed(seed)
+	listing := []byte("embedded-key cross-check\n")
+	sig := []byte(signBase64(priv, listing))
+	if err := verifyChecksumsSignature(listing, sig); err != nil {
+		t.Fatalf("the embedded releasePublicKeyHex does NOT match VIGIL_RELEASE_SIGNING_KEY: %v", err)
 	}
 }

@@ -94,6 +94,8 @@ func (s *InternalScanner) launchURLAuthFlow(ctx context.Context, wg *sync.WaitGr
 		func() { emit(ctx, findingsChan, s.testWeakPwd(ctx)) })
 	s.launchIf(wg, c.EnableDupReg && c.RegistrationURL != "",
 		func() { emit(ctx, findingsChan, s.testDupReg(ctx)) })
+	s.launchIf(wg, c.EnableDefaultCreds && c.LoginURL != "",
+		func() { emit(ctx, findingsChan, s.testDefaultCreds(ctx)) })
 }
 
 // launchURLClassic dispatches the classic OWASP-Top-10 URL-level probes:

@@ -6,23 +6,41 @@ import (
 	"time"
 )
 
-func TestTargetTimeContextLeavesTimeForLaterTargets(t *testing.T) {
-	parent, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+func TestTargetTimeContext(t *testing.T) {
+	parent, cancel := context.WithTimeout(context.Background(), 12*time.Minute)
 	defer cancel()
 
-	ctx, cancelTarget := targetTimeContext(parent, true)
-	defer cancelTarget()
-	deadline, _ := ctx.Deadline()
-	if got := time.Until(deadline); got > 6*time.Second {
-		t.Fatalf("first of several targets got %s of 10s; it must leave at least half", got)
+	// The first of many targets — usually the site root — keeps half: a long
+	// tail of crawled pages must not squeeze it down to a sliver.
+	root, cancelRoot := targetTimeContext(parent, 0, 24)
+	defer cancelRoot()
+	rootDeadline, _ := root.Deadline()
+	if got := time.Until(rootDeadline); got < 5*time.Minute || got > 7*time.Minute {
+		t.Fatalf("root target of 24 got %s of 12m; want roughly half", got)
 	}
 
-	last, cancelLast := targetTimeContext(parent, false)
+	// A later target shares what's left evenly by how many remain, not a
+	// shrinking half-of-half-of-half that reaches 0s a few targets in.
+	mid, cancelMid := targetTimeContext(parent, 1, 24)
+	defer cancelMid()
+	midDeadline, _ := mid.Deadline()
+	if got := time.Until(midDeadline); got < 10*time.Second {
+		t.Fatalf("second of 24 targets got %s; must not be squeezed to near zero", got)
+	}
+
+	last, cancelLast := targetTimeContext(parent, 23, 24)
 	defer cancelLast()
 	parentDeadline, _ := parent.Deadline()
 	lastDeadline, _ := last.Deadline()
 	if !lastDeadline.Equal(parentDeadline) {
 		t.Fatal("the last target must keep all remaining time")
+	}
+
+	single, cancelSingle := targetTimeContext(parent, 0, 1)
+	defer cancelSingle()
+	singleDeadline, _ := single.Deadline()
+	if !singleDeadline.Equal(parentDeadline) {
+		t.Fatal("a single-target scan must keep the full budget")
 	}
 }
 

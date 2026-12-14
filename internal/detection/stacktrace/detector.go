@@ -125,11 +125,18 @@ func (d *Detector) DetectFromBaseline(ctx context.Context, targetURL string, opt
 		}
 
 		matches := matchedFrameworks(resp.Body)
+		_, alsoFullStack := matches["PHP"]
 		for fw, sample := range matches {
 			if _, already := baselineFrameworks[fw]; already {
 				continue
 			}
 			if _, dup := seenFrameworks[fw]; dup {
+				continue
+			}
+			// A bare path-leaking warning is only worth its own finding when it
+			// is not already part of a reported PHP stack trace — the trace
+			// covers the same leak and says more.
+			if fw == "PHP-FPD" && alsoFullStack {
 				continue
 			}
 			seenFrameworks[fw] = struct{}{}
@@ -180,6 +187,9 @@ func joinSuffix(target, suffix string) string {
 }
 
 func buildFinding(target, probeURL string, p probe, framework, sample string, resp *vigilhttp.Response) *core.Finding {
+	if framework == "PHP-FPD" {
+		return buildFullPathDisclosureFinding(target, probeURL, p, sample, resp)
+	}
 	f := core.NewFinding("Stack Trace Disclosure", core.SeverityMedium)
 	f.URL = target
 	f.Tool = "stacktrace-detector"
@@ -196,6 +206,34 @@ func buildFinding(target, probeURL string, p probe, framework, sample string, re
 		resp.StatusCode,
 	)
 	f.Remediation = "Disable verbose error pages in production. Return generic 5xx bodies (`{\"error\":\"internal_server_error\"}`) and log full stack traces server-side only. Verify framework-specific switches: Spring `server.error.include-stacktrace=never`, ASP.NET `<customErrors mode=\"On\">`, Django `DEBUG=False`, PHP `display_errors=Off`, Express `app.disable('x-powered-by')` + custom error middleware."
+	f.WithOWASPMapping(
+		[]string{"WSTG-ERRH-02"},
+		[]string{"A02:2025"},
+		[]string{"CWE-209", "CWE-200"},
+	)
+	return f
+}
+
+// buildFullPathDisclosureFinding reports a PHP warning that leaks the
+// absolute filesystem path of the running script — the server's own
+// directory layout, not a trace of the request's logic, so it is reported
+// as a distinct, lower-severity finding from a generic stack trace.
+func buildFullPathDisclosureFinding(target, probeURL string, p probe, sample string, resp *vigilhttp.Response) *core.Finding {
+	f := core.NewFinding("Full Path Disclosure", core.SeverityLow)
+	f.URL = target
+	f.Tool = "stacktrace-detector"
+	f.Confidence = core.ConfidenceHigh
+	f.Description = "A malformed-input probe coaxed a PHP warning out of the target that reveals the absolute " +
+		"filesystem path of the running script. This discloses the server's directory layout and install path, " +
+		"useful reconnaissance for path-traversal and local-file-inclusion attacks."
+	f.Evidence = fmt.Sprintf(
+		"Probe: %s %s%s\nMatched fragment: %s\nResponse status: %d",
+		p.method, probeURL,
+		bodyHint(p.body, p.contentType),
+		truncate(sample, 200),
+		resp.StatusCode,
+	)
+	f.Remediation = "Set `display_errors=Off` and `log_errors=On` in php.ini for production, so errors go to the server log instead of the response body."
 	f.WithOWASPMapping(
 		[]string{"WSTG-ERRH-02"},
 		[]string{"A02:2025"},
