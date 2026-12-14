@@ -86,6 +86,9 @@ type ScanResult struct {
 	EndTime      time.Time     `json:"end_time"`
 	Duration     time.Duration `json:"duration"`
 	Errors       []string      `json:"errors,omitempty"`
+	// Authenticated is true when the scan ran with a login, saved session,
+	// cookie or Authorization header. It changes how findings are scored.
+	Authenticated bool `json:"authenticated,omitempty"`
 }
 
 // Summary returns aggregated statistics for the scan.

@@ -639,6 +639,27 @@ urgent first, each with `priority` (fix-now/soon/backlog/info), `risk`, `class`,
 Point `--state-file` at the same file a `vigil web` uses to share scan state
 between them.
 
+### Sessions
+
+Vigil logs in once and keeps the session alive for the whole scan: it polls an
+authenticated-only URL (`--session-check-url`, default the first target) and
+logs in again when the app drops it. Add `--save-session NAME` to keep the
+cookies and headers at the end of the scan (the latest ones, after any
+re-login), and `--session NAME` to start the next scan from them:
+
+```sh
+vigil scan https://app.example.com --login-url https://app.example.com/login \
+  --login-user admin --login-pass '...' --save-session app
+vigil scan https://app.example.com --session app          # no new login
+vigil session list | show app | rm app
+```
+
+Saved sessions live in `~/.vigil/sessions` (owner-only files), hold no
+password, and are bound to their host: using one against another host is
+refused. A saved session that no longer looks logged in produces a warning
+at the start of the scan. An explicit `--cookie` or `-H` overrides the saved
+value. Scans that ran authenticated score CWE-based findings with `PR:L`.
+
 ### Reading a finding
 
 Every finding in the JSON report carries a `reproduce` field: a single-quoted,

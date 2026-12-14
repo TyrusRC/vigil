@@ -126,6 +126,23 @@ func runScan(cmd *cobra.Command, args []string) error {
 	}
 
 	sessionCookies := cookies
+	if sessionName != "" {
+		if len(targets) == 0 {
+			return fmt.Errorf("--session needs a target to bind to")
+		}
+		var serr error
+		if sessionCookies, serr = applySavedSession(sessionName, targets[0], cookies, headerMap); serr != nil {
+			return serr
+		}
+		fmt.Fprintf(os.Stderr, "[*] Using saved session %q\n", sessionName)
+		canary := sessionCheckURL
+		if canary == "" {
+			canary = targets[0]
+		}
+		probeCtx, probeCancel := context.WithTimeout(context.Background(), 20*time.Second)
+		warnIfSessionExpired(probeCtx, canary, sessionCookies, headerMap, insecure)
+		probeCancel()
+	}
 	if loginURL != "" {
 		loginCtx, loginCancel := context.WithTimeout(context.Background(), 60*time.Second)
 		got, lerr := performLogin(loginCtx)
@@ -317,6 +334,20 @@ func runScan(cmd *cobra.Command, args []string) error {
 	if live != nil {
 		live.SetStatus("complete")
 		live.Replace(result.Findings)
+	}
+
+	result.Authenticated = sessionCookies != "" || loginURL != "" || sessionName != "" || hasAuthorization(headerMap)
+
+	if saveSessionName != "" && len(targets) > 0 {
+		live := sessionCookies
+		if internalConfig.Session != nil {
+			live = internalConfig.Session.Cookie()
+		}
+		if serr := saveLiveSession(saveSessionName, targets[0], live, headerMap); serr != nil {
+			fmt.Fprintf(os.Stderr, "[!] Could not save session %q: %v\n", saveSessionName, serr)
+		} else {
+			fmt.Fprintf(os.Stderr, "[+] Saved session %q — reuse it with: vigil scan --session %s\n", saveSessionName, saveSessionName)
+		}
 	}
 
 	if verifyFindings {

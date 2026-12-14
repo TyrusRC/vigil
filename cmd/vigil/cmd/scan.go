@@ -166,6 +166,8 @@ func init() {
 	scanCmd.Flags().StringArrayVar(&excludePaths, "exclude-path", nil, "Never request paths matching these regexps (repeatable); exclude always wins over include")
 	scanCmd.Flags().BoolVar(&noDefaultExcludes, "no-default-excludes", false, "Do not auto-exclude session-destroying paths (/logout, /delete-account, ...) when a scope is active")
 	scanCmd.Flags().Float64Var(&ratePerSec, "rate", 0, "Cap outbound requests per second across the whole scan (0 = unlimited). Use it to stay within a target's rate limits")
+	scanCmd.Flags().StringVar(&sessionName, "session", "", "Reuse a saved login session (see 'vigil session list'); it is bound to the target's host")
+	scanCmd.Flags().StringVar(&saveSessionName, "save-session", "", "Save the live session (cookies and headers, never the password) under this name when the scan ends")
 	scanCmd.Flags().StringVar(&sessionCheckURL, "session-check-url", "", "Authenticated-only URL polled during the scan to detect logout and re-authenticate (defaults to the first target when --login-* is used). --login-success is the authenticated marker")
 	scanCmd.Flags().DurationVar(&sessionCheckInterval, "session-check-interval", 60*time.Second, "How often to poll --session-check-url for logout")
 	scanCmd.Flags().StringVar(&checkpointPath, "checkpoint", "", "Record scan progress per target to this file so an interrupted scan can resume")

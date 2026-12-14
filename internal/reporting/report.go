@@ -29,7 +29,7 @@ type Report struct {
 // NewReport creates a new report from scan results. It enriches findings with
 // default CVSS scores before computing the summary.
 func NewReport(result *scanner.ScanResult) *Report {
-	scoring.Enrich(result.Findings)
+	scoring.EnrichFor(result.Findings, result.Authenticated)
 	return &Report{
 		Version:     reportVersion,
 		Tool:        toolName,

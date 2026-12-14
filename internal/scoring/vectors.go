@@ -45,10 +45,16 @@ var severityVectors = map[core.Severity]string{
 // first by any mapped CWE, then by the declared severity. Returns "" when no
 // score should be assigned (e.g. Info with no CWE mapping).
 func DefaultVector(cwes []string, sev core.Severity) string {
+	v, _ := defaultVector(cwes, sev)
+	return v
+}
+
+// defaultVector also reports whether the vector came from the CWE table.
+func defaultVector(cwes []string, sev core.Severity) (string, bool) {
 	for _, cwe := range cwes {
 		if v, ok := cweVectors[cwe]; ok {
-			return v
+			return v, true
 		}
 	}
-	return severityVectors[sev]
+	return severityVectors[sev], false
 }
