@@ -29,7 +29,6 @@ func (d *SQLiDetector) GetPayloads() []string {
 
 		// Stacked queries
 		"'; SELECT 1--",
-		"'; DROP TABLE test--",
 
 		// Time-based
 		"' OR SLEEP(5)--",
