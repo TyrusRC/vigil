@@ -19,3 +19,20 @@ jobs:
       - run: go build ./...
       - run: go vet ./...
       - run: go test -short ./...
+
+  # The JSON contract, scope and identity, checked with the real binary.
+  contract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: go test -timeout 25m -v ./test/contract
+
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build --build-arg VERSION=ci --build-arg COMMIT="$GITHUB_SHA" -t vigil:ci .
+      - run: docker run --rm vigil:ci version --json | grep '"version":"ci"'
