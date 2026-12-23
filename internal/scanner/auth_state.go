@@ -39,21 +39,12 @@ func (a AuthState) HasAuth() bool {
 
 // buildAuthClient renders an *http.Client carrying the given auth state
 // while inheriting the base client's transport configuration (proxy,
-// insecure, timeout, user-agent). Used to spin up the victim/attacker
+// insecure, timeout, user-agent), scope and rate limit. Used to spin up the victim/attacker
 // clients for cross-identity probing without mutating the shared client.
 func buildAuthClient(base *http.Client, auth AuthState) *http.Client {
 	c := http.NewClient()
 	if base != nil {
-		snap := base.Snapshot()
-		if snap.UserAgent != "" {
-			c.WithUserAgent(snap.UserAgent)
-		}
-		if snap.ProxyURL != "" {
-			c.WithProxy(snap.ProxyURL)
-		}
-		if snap.Insecure {
-			c.WithInsecure(true)
-		}
+		c = base.Anonymous()
 	}
 	if auth.Cookies != "" {
 		c.WithCookies(auth.Cookies)

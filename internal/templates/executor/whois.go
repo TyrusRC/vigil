@@ -129,8 +129,7 @@ func (e *WHOISExecutor) doQuery(ctx context.Context, server, query string) (stri
 func (e *WHOISExecutor) dialViaProxy(ctx context.Context, dialer *net.Dialer, addr string) (net.Conn, error) {
 	proxyURL, err := url.Parse(e.proxyURL)
 	if err != nil {
-		// Fall back to direct connection on bad proxy URL.
-		return dialer.DialContext(ctx, "tcp", addr)
+		return nil, fmt.Errorf("invalid proxy URL: %w", err)
 	}
 
 	proxyAddr := proxyURL.Host

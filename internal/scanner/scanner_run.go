@@ -39,6 +39,8 @@ func (s *Scanner) Scan(ctx context.Context) (*ScanResult, error) {
 		result.Targets[i] = t.URL()
 	}
 
+	status := newRunStatus(targets)
+
 	scanCtx, cancel := context.WithTimeout(ctx, config.Timeout)
 	defer cancel()
 
@@ -80,9 +82,13 @@ func (s *Scanner) Scan(ctx context.Context) (*ScanResult, error) {
 			var err error
 			internalConfig := DefaultInternalConfig()
 			internalConfig.Verbose = config.Verbose
+			config.browserTransport(internalConfig)
 			internalScanner, err = NewInternalScanner(internalConfig)
 			if err != nil {
 				errorsChan <- fmt.Sprintf("internal-scanner: %v", err)
+				for _, t := range targets {
+					status.problem(t.URL(), StopError, fmt.Sprintf("internal scanner: %v", err))
+				}
 			}
 		}
 
@@ -99,7 +105,22 @@ func (s *Scanner) Scan(ctx context.Context) (*ScanResult, error) {
 			go func() {
 				defer wg.Done()
 
-				scanTargets := expandWithCrawl(scanCtx, internalScanner, targets, config.Verbose, errorsChan)
+				// The crawl runs before any page scan: it needs the login, proxy
+				// and headers too.
+				applyScanConfigInPlace(internalScanner.client, config)
+				applyTransportConfig(internalScanner.infraClient, config)
+				scanTargets := expandWithCrawl(scanCtx, internalScanner, targets, config.Verbose, func(seed string, err error) {
+					errorsChan <- fmt.Sprintf("spa-crawler: %v", err)
+					status.problem(seed, StopError, fmt.Sprintf("crawl: %v", err))
+				})
+
+				// Whatever ends the loop early leaves the rest of the pages untested.
+				next := 0
+				defer func() {
+					for _, t := range scanTargets[next:] {
+						status.problem(t.URL(), stopReasonOf(scanCtx), "not scanned: the run ended first")
+					}
+				}()
 
 				select {
 				case semaphore <- struct{}{}:
@@ -128,22 +149,31 @@ func (s *Scanner) Scan(ctx context.Context) (*ScanResult, error) {
 						if config.Verbose {
 							fmt.Fprintf(os.Stderr, "[*] resume: skipping already-scanned %s\n", target.URL())
 						}
+						status.page(target.URL(), "", nil, nil) // only complete pages are recorded
+						next = i + 1
 						continue
 					}
 
 					targetCtx, targetCancel := targetTimeContext(scanCtx, i, len(scanTargets))
 					internalResult, err := internalScanner.Scan(targetCtx, target, config)
 					targetCancel()
+					next = i + 1
 					if err != nil {
 						errorsChan <- fmt.Sprintf("internal-scanner: %v", err)
+						status.page(target.URL(), StopError, []string{err.Error()}, nil)
 						continue
+					}
+					status.page(target.URL(), internalResult.StopReason, internalResult.Errors, internalResult.UntestedParameters)
+					for _, e := range internalResult.Errors {
+						errorsChan <- target.URL() + ": " + e
 					}
 
 					for _, finding := range internalResult.Findings {
 						findingsChan <- finding
 					}
 
-					if config.CheckpointPath != "" {
+					// A page that was cut short is scanned again on resume.
+					if config.CheckpointPath != "" && internalResult.StopReason == "" {
 						if err := cp.Record(config.CheckpointPath, target.URL(), internalResult.Findings); err != nil {
 							errorsChan <- fmt.Sprintf("checkpoint: %v", err)
 						}
@@ -191,7 +221,8 @@ func (s *Scanner) Scan(ctx context.Context) (*ScanResult, error) {
 	for _, target := range targets {
 		select {
 		case <-scanCtx.Done():
-			goto waitDone
+			status.problem(target.URL(), stopReasonOf(scanCtx), "external tools not run: the scan ended first")
+			continue
 		default:
 		}
 
@@ -229,6 +260,7 @@ func (s *Scanner) Scan(ctx context.Context) (*ScanResult, error) {
 				case semaphore <- struct{}{}:
 					defer func() { <-semaphore }()
 				case <-scanCtx.Done():
+					status.problem(tt.Request.Target, stopReasonOf(scanCtx), tt.Tool.Name()+": not run, the scan ended first")
 					return
 				}
 
@@ -241,6 +273,11 @@ func (s *Scanner) Scan(ctx context.Context) (*ScanResult, error) {
 
 				if err != nil {
 					errorsChan <- fmt.Sprintf("%s: %v", tt.Tool.Name(), err)
+					reason := stopReasonOf(scanCtx)
+					if reason == "" {
+						reason = StopError
+					}
+					status.problem(tt.Request.Target, reason, fmt.Sprintf("%s: %v", tt.Tool.Name(), err))
 					return
 				}
 
@@ -253,7 +290,6 @@ func (s *Scanner) Scan(ctx context.Context) (*ScanResult, error) {
 			}(task)
 		}
 	}
-waitDone:
 
 	wg.Wait()
 	close(findingsChan)
@@ -263,8 +299,15 @@ waitDone:
 	// Native detectors, the template engine and external tools overlap;
 	// merge them by canonical bug identity, not just exact type+URL.
 	result.Findings = result.Findings.Consolidate()
+	for _, f := range result.Findings {
+		f.AssignIdentity() // before Present rewrites the labels
+	}
 	analysis.Present(result.Findings)
 	result.Findings.SortBySeverity()
+
+	result.TargetStatus, result.StopReason = status.finish()
+	result.Complete = result.StopReason == ""
+	warnIncomplete(result.TargetStatus)
 
 	result.EndTime = time.Now()
 	result.Duration = result.EndTime.Sub(result.StartTime)

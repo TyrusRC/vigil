@@ -109,6 +109,9 @@ func (a *Analyzer) Analyze(ctx context.Context, target string, opts AnalyzeOptio
 
 	// Perform TLS handshake
 	addr := net.JoinHostPort(host, port)
+	if err := http.GuardRaw(ctx); err != nil {
+		return result, err
+	}
 	dialer := &net.Dialer{Timeout: opts.Timeout}
 	conn, err := tls.DialWithDialer(dialer, "tcp", addr, &tls.Config{
 		InsecureSkipVerify: true,
@@ -197,6 +200,9 @@ func (a *Analyzer) negotiatesWeakCipher(ctx context.Context, addr string, timeou
 		weak = append(weak, cs.ID)
 	}
 	if len(weak) == 0 {
+		return ""
+	}
+	if err := http.GuardRaw(ctx); err != nil {
 		return ""
 	}
 	dialer := &net.Dialer{Timeout: timeout}

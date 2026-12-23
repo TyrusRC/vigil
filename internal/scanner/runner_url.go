@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/TyrusRC/vigil/internal/core"
+	"github.com/TyrusRC/vigil/internal/http"
 )
 
 // urlTestTimeout caps any single URL-level detector. Headless-browser
@@ -34,6 +35,9 @@ func (s *InternalScanner) launchIfTimed(ctx context.Context, wg *sync.WaitGroup,
 		tctx, cancel := context.WithTimeout(ctx, urlTestTimeout)
 		defer cancel()
 		fn(tctx)
+		if tctx.Err() != nil && ctx.Err() == nil {
+			s.shortfall.add(StopTimeLimit, "a WebSocket, event-stream or browser check was cut off after %s", urlTestTimeout)
+		}
 	})
 }
 
@@ -44,6 +48,8 @@ func (s *InternalScanner) launchIfTimed(ctx context.Context, wg *sync.WaitGroup,
 // Split into category methods purely for readability: the orchestration
 // semantics are identical to the previous monolithic body.
 func (s *InternalScanner) runURLLevelTests(ctx context.Context, wg *sync.WaitGroup, findingsChan chan<- *core.Finding, targetURL string, scanCfg *Config) {
+	// Detectors that write to raw sockets take their limits from the context.
+	ctx = http.WithRawGuard(ctx, s.client, targetURL, s.rawProbeSkipped)
 	s.launchURLClassic(ctx, wg, findingsChan, targetURL)
 	s.launchURLAccess(ctx, wg, findingsChan, targetURL)
 	s.launchURLNetwork(ctx, wg, findingsChan, targetURL)

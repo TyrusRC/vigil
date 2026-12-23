@@ -12,6 +12,7 @@ import (
 	"github.com/TyrusRC/vigil/internal/decision"
 	"github.com/TyrusRC/vigil/internal/detection/oob"
 	"github.com/TyrusRC/vigil/internal/headless"
+	"github.com/TyrusRC/vigil/internal/http"
 	"github.com/TyrusRC/vigil/internal/templates"
 	"github.com/TyrusRC/vigil/internal/templates/executor"
 	"github.com/TyrusRC/vigil/internal/templates/parser"
@@ -47,6 +48,13 @@ type TemplateScanConfig struct {
 
 	// ProxyURL routes all template traffic through a proxy (e.g. http://127.0.0.1:8080 for Burp Suite).
 	ProxyURL string
+
+	// Client, when set, is the scan's client: template requests then share its
+	// scope, rate limit, proxy and live session, and the fields below are unused.
+	Client *http.Client
+
+	// NoWhois skips WHOIS queries, which go to third-party servers.
+	NoWhois bool
 
 	// Headers, Cookies, UserAgent are applied to every HTTP request the
 	// template engine issues — same as for the rest of the scanner — so
@@ -97,6 +105,8 @@ func NewTemplateScanner(config *TemplateScanConfig) (*TemplateScanner, error) {
 		Verbose:          config.Verbose,
 		Variables:        config.Variables,
 		ProxyURL:         config.ProxyURL,
+		Client:           config.Client,
+		NoWhois:          config.NoWhois,
 		Headers:          config.Headers,
 		Cookies:          config.Cookies,
 		UserAgent:        config.UserAgent,

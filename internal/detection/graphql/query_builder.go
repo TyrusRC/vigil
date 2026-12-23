@@ -183,7 +183,7 @@ func (d *Detector) GetInjectionPayloads() []InjectionPayload {
 		{Value: `' OR '1'='1`, Type: InjectionTypeSQL, Description: "Classic OR injection"},
 		{Value: `" OR "1"="1`, Type: InjectionTypeSQL, Description: "Double quote OR injection"},
 		{Value: `' OR 1=1--`, Type: InjectionTypeSQL, Description: "OR with comment"},
-		{Value: `'; DROP TABLE users--`, Type: InjectionTypeSQL, Description: "Stacked query"},
+		{Value: `'; SELECT 1--`, Type: InjectionTypeSQL, Description: "Stacked query"},
 		{Value: `' UNION SELECT NULL--`, Type: InjectionTypeSQL, Description: "UNION injection"},
 		{Value: `1' AND '1'='1`, Type: InjectionTypeSQL, Description: "Boolean AND injection"},
 		{Value: `' AND SLEEP(5)--`, Type: InjectionTypeSQL, Description: "Time-based injection"},

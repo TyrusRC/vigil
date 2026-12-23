@@ -21,18 +21,15 @@ const (
 // PR:L only to findings behind the login. The pass is best effort: URLs over
 // the limit or past the budget stay unchecked (nil), which scoring treats as
 // login-gated.
-func markAuthRequired(ctx context.Context, findings core.Findings, cookie string, headers map[string]string, insecure bool) {
+func markAuthRequired(ctx context.Context, findings core.Findings, cookie string, headers map[string]string, base *vigilhttp.Client) {
 	if cookie == "" && len(headers) == 0 {
 		return
 	}
 	ctx, cancel := context.WithTimeout(ctx, accessProbeBudget)
 	defer cancel()
 
-	base := func() *vigilhttp.Client {
-		return vigilhttp.NewClient().WithInsecure(insecure).WithTimeout(15 * time.Second)
-	}
-	authed := base().WithHeaders(headers).WithCookies(cookie)
-	anon := base()
+	authed := base.Clone().WithTimeout(15 * time.Second).WithHeaders(headers).WithCookies(cookie)
+	anon := authed.Anonymous()
 
 	byURL := map[string][]*core.Finding{}
 	var urls []string

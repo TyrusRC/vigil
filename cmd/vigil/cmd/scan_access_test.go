@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/TyrusRC/vigil/internal/core"
+	vigilhttp "github.com/TyrusRC/vigil/internal/http"
 )
 
 func TestMarkAuthRequiredSplitsPublicAndPrivate(t *testing.T) {
@@ -25,7 +26,7 @@ func TestMarkAuthRequiredSplitsPublicAndPrivate(t *testing.T) {
 	pub.URL = srv.URL + "/public"
 	priv := core.NewFinding("B", core.SeverityHigh)
 	priv.URL = srv.URL + "/private"
-	markAuthRequired(context.Background(), core.Findings{pub, priv}, "sid=1", nil, false)
+	markAuthRequired(context.Background(), core.Findings{pub, priv}, "sid=1", nil, vigilhttp.NewClient())
 
 	if pub.AuthRequired == nil || *pub.AuthRequired {
 		t.Errorf("public URL must be marked not login-gated: %v", pub.AuthRequired)
@@ -38,7 +39,7 @@ func TestMarkAuthRequiredSplitsPublicAndPrivate(t *testing.T) {
 func TestMarkAuthRequiredWithoutCredentialsDoesNothing(t *testing.T) {
 	f := core.NewFinding("A", core.SeverityHigh)
 	f.URL = "http://127.0.0.1:1/x"
-	markAuthRequired(context.Background(), core.Findings{f}, "", nil, false)
+	markAuthRequired(context.Background(), core.Findings{f}, "", nil, vigilhttp.NewClient())
 	if f.AuthRequired != nil {
 		t.Error("nothing should be probed without credentials")
 	}

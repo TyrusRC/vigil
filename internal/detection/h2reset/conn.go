@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"golang.org/x/net/http2"
+
+	vigilhttp "github.com/TyrusRC/vigil/internal/http"
 )
 
 // toolName labels findings produced by this package's low-level H/2 probes.
@@ -46,6 +48,9 @@ func dialH2(ctx context.Context, targetURL string, insecure bool, timeout time.D
 	dialCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
+	if err := vigilhttp.GuardRaw(dialCtx); err != nil {
+		return nil, err
+	}
 	dialer := &tls.Dialer{
 		Config: &tls.Config{
 			ServerName:         u.Hostname(),

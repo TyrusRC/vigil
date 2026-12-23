@@ -11,6 +11,8 @@ import (
 	"time"
 
 	"github.com/TyrusRC/vigil/internal/core"
+
+	vigilhttp "github.com/TyrusRC/vigil/internal/http"
 )
 
 // SendRawRequest sends a raw HTTP request over a TCP socket.
@@ -23,6 +25,9 @@ func SendRawRequest(ctx context.Context, addr string, request string, timeout ti
 	default:
 	}
 
+	if err := vigilhttp.GuardRaw(ctx); err != nil {
+		return "", 0, err
+	}
 	// Create dialer with timeout
 	dialer := &net.Dialer{
 		Timeout: timeout,
@@ -44,7 +49,7 @@ func SendRawRequest(ctx context.Context, addr string, request string, timeout ti
 	// Send request and measure time
 	startTime := time.Now()
 
-	_, err = conn.Write([]byte(request))
+	_, err = conn.Write([]byte(vigilhttp.IdentifyRaw(ctx, request)))
 	if err != nil {
 		return "", 0, fmt.Errorf("write failed: %w", err)
 	}

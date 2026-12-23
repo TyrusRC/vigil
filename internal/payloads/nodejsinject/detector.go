@@ -158,9 +158,8 @@ func (d *Detector) Detect(ctx context.Context, target string, opts DetectOptions
 func (d *Detector) timedFetch(ctx context.Context, target string, opts DetectOptions) (string, time.Duration, *http.Response, error) {
 	rctx, cancel := context.WithTimeout(ctx, opts.Timeout)
 	defer cancel()
-	start := time.Now()
-	body, resp, err := paraminject.Fetch(rctx, d.client, target, opts.MaxBodyBytes)
-	return body, time.Since(start), resp, err
+	body, resp, took, err := paraminject.FetchTimed(rctx, d.client, target, opts.MaxBodyBytes)
+	return body, took, resp, err
 }
 
 // cachedTimedFetch routes the baseline through the per-scan time-blind
@@ -260,4 +259,3 @@ func mapSeverity(i Impact) core.Severity {
 		return core.SeverityMedium
 	}
 }
-

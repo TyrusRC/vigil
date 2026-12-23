@@ -5,6 +5,8 @@ import (
 	"os"
 
 	"github.com/spf13/cobra"
+
+	"github.com/TyrusRC/vigil/internal/reporting"
 )
 
 var (
@@ -57,6 +59,8 @@ func init() {
 	rootCmd.PersistentFlags().BoolVarP(&verbose, "verbose", "v", false, "Enable verbose output")
 	rootCmd.PersistentFlags().StringVarP(&output, "output", "o", "", "Output file for results (default: stdout)")
 	rootCmd.PersistentFlags().StringVar(&proxy, "proxy", "", "Proxy URL (e.g., http://127.0.0.1:8080)")
+
+	reporting.Build = engineInfo()
 
 	// Set version template
 	rootCmd.SetVersionTemplate(fmt.Sprintf("{{.Name}} version {{.Version}} (commit: %s, built: %s)\n", commit, date))

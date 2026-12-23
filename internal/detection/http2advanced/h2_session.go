@@ -9,12 +9,17 @@ import (
 
 	"golang.org/x/net/http2"
 	"golang.org/x/net/http2/hpack"
+
+	vigilhttp "github.com/TyrusRC/vigil/internal/http"
 )
 
 // dialH2 establishes a TLS connection and negotiates ALPN "h2". Returns
 // (conn, ok). ok=false swallows the error and lets the caller no-op —
 // network failures must never bubble up as detection findings.
 func (d *Detector) dialH2(ctx context.Context, u *url.URL, host string) (*tls.Conn, bool) {
+	if err := vigilhttp.GuardRaw(ctx); err != nil {
+		return nil, false
+	}
 	dialer := &tls.Dialer{Config: d.tlsConfig(u.Hostname())}
 	raw, err := dialer.DialContext(ctx, "tcp", host)
 	if err != nil {

@@ -258,7 +258,7 @@ func secondOrderSQLiPayloads() []string {
 		`' OR '1'='1'--`,
 		`admin'--`,
 		`' UNION SELECT NULL,NULL,NULL--`,
-		`1; DROP TABLE test--`,
+		`1; SELECT 1--`,
 	}
 }
 

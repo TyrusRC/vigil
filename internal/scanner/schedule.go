@@ -43,8 +43,19 @@ func (s *InternalScanner) recordSchedule(targetURL string, scheduled [][]core.Pa
 		}
 	}
 	if len(dropped) > 0 {
+		s.shortfall.add(StopParameterLimit, "%d parameters not tested: over the per-page limit", len(dropped))
+		s.shortfall.addUntested(paramLabels(dropped))
 		fmt.Fprintf(os.Stderr, "[!] %d low-priority parameter(s) were not scheduled (per-tier limit); see the coverage summary\n", len(dropped))
 	}
+}
+
+// paramLabels renders parameters as "name (location)".
+func paramLabels(params []core.Parameter) []string {
+	out := make([]string, len(params))
+	for i, p := range params {
+		out[i] = p.Name + " (" + p.Location + ")"
+	}
+	return out
 }
 
 // parameterPhaseShare is the fraction of the remaining scan time the
@@ -69,10 +80,11 @@ func paramKey(targetURL, method string, p core.Parameter) string {
 	if p.SourceURL != "" {
 		endpoint = p.SourceURL
 	}
+	origin := originOf(endpoint)
 	if p.Location == "cookie" || p.Location == "header" {
 		// A cookie or header is sent with every request of the session, so it
-		// is one injection point however many pages it was seen on.
-		endpoint = ""
+		// is one injection point per host however many pages it was seen on.
+		endpoint = origin
 	}
 	if i := strings.IndexAny(endpoint, "?#"); i >= 0 {
 		endpoint = endpoint[:i]

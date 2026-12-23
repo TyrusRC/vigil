@@ -33,6 +33,8 @@ import (
 	"github.com/TyrusRC/vigil/internal/core"
 	"golang.org/x/net/http2"
 	"golang.org/x/net/http2/hpack"
+
+	vigilhttp "github.com/TyrusRC/vigil/internal/http"
 )
 
 // burstSize is how many HEADERS+RST_STREAM pairs we send. 32 is small
@@ -83,6 +85,9 @@ func (d *Detector) Detect(ctx context.Context, targetURL string) (*Result, error
 	dialCtx, cancel := context.WithTimeout(ctx, probeTimeout)
 	defer cancel()
 
+	if err := vigilhttp.GuardRaw(dialCtx); err != nil {
+		return res, nil
+	}
 	dialer := &tls.Dialer{
 		Config: &tls.Config{
 			ServerName:         u.Hostname(),

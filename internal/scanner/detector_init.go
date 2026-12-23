@@ -1,11 +1,13 @@
 package scanner
 
 import (
+	"context"
+	"errors"
 	"fmt"
-	nethttp "net/http"
 	"os"
 
 	"github.com/TyrusRC/vigil/internal/detection/adminpath"
+	"github.com/TyrusRC/vigil/internal/detection/apioverexpose"
 	"github.com/TyrusRC/vigil/internal/detection/apispec"
 	"github.com/TyrusRC/vigil/internal/detection/apiversion"
 	"github.com/TyrusRC/vigil/internal/detection/auth"
@@ -17,8 +19,10 @@ import (
 	"github.com/TyrusRC/vigil/internal/detection/cloud"
 	"github.com/TyrusRC/vigil/internal/detection/cmdi"
 	"github.com/TyrusRC/vigil/internal/detection/contenttype"
+	"github.com/TyrusRC/vigil/internal/detection/cookietoss"
 	"github.com/TyrusRC/vigil/internal/detection/cors"
 	"github.com/TyrusRC/vigil/internal/detection/crlf"
+	"github.com/TyrusRC/vigil/internal/detection/cspaudit"
 	"github.com/TyrusRC/vigil/internal/detection/cspt"
 	"github.com/TyrusRC/vigil/internal/detection/csrf"
 	"github.com/TyrusRC/vigil/internal/detection/cssinj"
@@ -45,6 +49,7 @@ import (
 	"github.com/TyrusRC/vigil/internal/detection/http2desync"
 	"github.com/TyrusRC/vigil/internal/detection/http2race"
 	"github.com/TyrusRC/vigil/internal/detection/idor"
+	"github.com/TyrusRC/vigil/internal/detection/iistilde"
 	"github.com/TyrusRC/vigil/internal/detection/injection"
 	"github.com/TyrusRC/vigil/internal/detection/jkuabuse"
 	"github.com/TyrusRC/vigil/internal/detection/jndi"
@@ -54,11 +59,13 @@ import (
 	"github.com/TyrusRC/vigil/internal/detection/ldap"
 	"github.com/TyrusRC/vigil/internal/detection/lfi"
 	"github.com/TyrusRC/vigil/internal/detection/loginj"
+	"github.com/TyrusRC/vigil/internal/detection/longpwd"
 	"github.com/TyrusRC/vigil/internal/detection/massassign"
 	"github.com/TyrusRC/vigil/internal/detection/mfabypass"
 	"github.com/TyrusRC/vigil/internal/detection/nosql"
 	"github.com/TyrusRC/vigil/internal/detection/oauth"
 	"github.com/TyrusRC/vigil/internal/detection/oauthflow"
+	"github.com/TyrusRC/vigil/internal/detection/openapiexpose"
 	"github.com/TyrusRC/vigil/internal/detection/openapisemantic"
 	"github.com/TyrusRC/vigil/internal/detection/ormleak"
 	"github.com/TyrusRC/vigil/internal/detection/paddingoracle"
@@ -73,28 +80,7 @@ import (
 	"github.com/TyrusRC/vigil/internal/detection/redos"
 	"github.com/TyrusRC/vigil/internal/detection/rfi"
 	"github.com/TyrusRC/vigil/internal/detection/samesitelax"
-	"github.com/TyrusRC/vigil/internal/detection/cookietoss"
-	"github.com/TyrusRC/vigil/internal/detection/cspaudit"
-	"github.com/TyrusRC/vigil/internal/detection/iistilde"
-	"github.com/TyrusRC/vigil/internal/detection/longpwd"
-	"github.com/TyrusRC/vigil/internal/detection/webhooksig"
-	"github.com/TyrusRC/vigil/internal/detection/apioverexpose"
-	"github.com/TyrusRC/vigil/internal/detection/openapiexpose"
-	"github.com/TyrusRC/vigil/internal/detection/typeconfuse"
 	"github.com/TyrusRC/vigil/internal/detection/samesitescript"
-	"github.com/TyrusRC/vigil/internal/detection/wafdetect"
-	"github.com/TyrusRC/vigil/internal/detection/xfs"
-	"github.com/TyrusRC/vigil/internal/payloads/arginject"
-	"github.com/TyrusRC/vigil/internal/payloads/esi"
-	"github.com/TyrusRC/vigil/internal/payloads/fileops"
-	"github.com/TyrusRC/vigil/internal/payloads/http3desync"
-	"github.com/TyrusRC/vigil/internal/payloads/javareflect"
-	"github.com/TyrusRC/vigil/internal/payloads/nodejsinject"
-	"github.com/TyrusRC/vigil/internal/payloads/phpinject"
-	"github.com/TyrusRC/vigil/internal/payloads/rscinject"
-	"github.com/TyrusRC/vigil/internal/payloads/solrinject"
-	"github.com/TyrusRC/vigil/internal/payloads/webauthn"
-	"github.com/TyrusRC/vigil/internal/payloads/vhost"
 	"github.com/TyrusRC/vigil/internal/detection/samlinj"
 	"github.com/TyrusRC/vigil/internal/detection/secheaders"
 	"github.com/TyrusRC/vigil/internal/detection/secondorder"
@@ -113,9 +99,13 @@ import (
 	"github.com/TyrusRC/vigil/internal/detection/techstack"
 	tlsdetect "github.com/TyrusRC/vigil/internal/detection/tls"
 	"github.com/TyrusRC/vigil/internal/detection/tokenentropy"
+	"github.com/TyrusRC/vigil/internal/detection/typeconfuse"
 	"github.com/TyrusRC/vigil/internal/detection/typejuggling"
 	"github.com/TyrusRC/vigil/internal/detection/verbtamper"
+	"github.com/TyrusRC/vigil/internal/detection/wafdetect"
+	"github.com/TyrusRC/vigil/internal/detection/webhooksig"
 	"github.com/TyrusRC/vigil/internal/detection/ws"
+	"github.com/TyrusRC/vigil/internal/detection/xfs"
 	"github.com/TyrusRC/vigil/internal/detection/xpath"
 	"github.com/TyrusRC/vigil/internal/detection/xsleaks"
 	"github.com/TyrusRC/vigil/internal/detection/xslt"
@@ -124,6 +114,17 @@ import (
 	"github.com/TyrusRC/vigil/internal/discovery"
 	"github.com/TyrusRC/vigil/internal/headless"
 	"github.com/TyrusRC/vigil/internal/http"
+	"github.com/TyrusRC/vigil/internal/payloads/arginject"
+	"github.com/TyrusRC/vigil/internal/payloads/esi"
+	"github.com/TyrusRC/vigil/internal/payloads/fileops"
+	"github.com/TyrusRC/vigil/internal/payloads/http3desync"
+	"github.com/TyrusRC/vigil/internal/payloads/javareflect"
+	"github.com/TyrusRC/vigil/internal/payloads/nodejsinject"
+	"github.com/TyrusRC/vigil/internal/payloads/phpinject"
+	"github.com/TyrusRC/vigil/internal/payloads/rscinject"
+	"github.com/TyrusRC/vigil/internal/payloads/solrinject"
+	"github.com/TyrusRC/vigil/internal/payloads/vhost"
+	"github.com/TyrusRC/vigil/internal/payloads/webauthn"
 )
 
 // initDetectors instantiates every per-target detector and attaches it to
@@ -134,9 +135,15 @@ func (s *InternalScanner) initDetectors(httpClient *http.Client, config *Interna
 	s.client = httpClient
 	// infraClient is an unscoped clone for the detectors that legitimately reach
 	// hosts other than the scan target — cloud storage buckets, subdomain-takeover
-	// candidates, and the public npm registry. It keeps the shared rate limit and
-	// headers but skips the scope gate, so a default-on scope does not block them.
-	infraClient := httpClient.Clone().WithScope(nil)
+	// candidates, and the public npm registry. It shares the rate limit but
+	// carries no credentials, because its requests go to third parties.
+	infraClient := httpClient.Anonymous().WithScope(nil)
+	s.infraClient = infraClient
+	// std and anonymousStd put the detectors written against net/http behind the
+	// same scope, rate limit, proxy and identity as everything else. Never hand
+	// a detector a plain net/http client.
+	std := httpClient.StdClient()
+	anonymousStd := httpClient.AnonymousStdClient()
 	s.sqliDetector = injection.NewSQLiDetector()
 	if config.Verbose {
 		s.sqliDetector.Verbose = true
@@ -197,7 +204,7 @@ func (s *InternalScanner) initDetectors(httpClient *http.Client, config *Interna
 	s.samlInjDetector = samlinj.New(httpClient)
 	s.ormLeakDetector = ormleak.New(httpClient)
 	s.typeJugglingDetector = typejuggling.New(httpClient)
-	s.depConfusionDetector = depconfusion.New(infraClient)
+	s.depConfusionDetector = depconfusion.New(httpClient, infraClient)
 	s.tokenEntropyDetector = tokenentropy.New(httpClient)
 	s.cacheDeceptionDetector = cachedeception.New(httpClient)
 	s.cachePoisoningDetector = cachepoisoning.New(httpClient)
@@ -212,7 +219,7 @@ func (s *InternalScanner) initDetectors(httpClient *http.Client, config *Interna
 	s.secondOrderDetector = secondorder.New(httpClient)
 	s.storedXSSDetector = xss.NewStoredDetector(httpClient)
 	s.ssiDetector = ssi.New(httpClient)
-	s.storageDetector = storage.New(&nethttp.Client{Timeout: config.RequestTimeout})
+	s.storageDetector = storage.New(anonymousStd)
 	s.passwordResetDetector = passwordreset.New(httpClient)
 	s.sessionLifecycleDetector = sessionlifecycle.New(httpClient)
 	s.oauthFlowDetector = oauthflow.New(httpClient)
@@ -236,25 +243,25 @@ func (s *InternalScanner) initDetectors(httpClient *http.Client, config *Interna
 	s.graphqlDosDetector = graphqldos.New(httpClient)
 	s.jkuAbuseDetector = jkuabuse.New(httpClient)
 	s.sameSiteLaxDetector = samesitelax.New(httpClient)
-	s.wafDetector = wafdetect.New(&nethttp.Client{Timeout: config.RequestTimeout})
-	s.xfsDetector = xfs.New(&nethttp.Client{Timeout: config.RequestTimeout})
-	s.iisTildeDetector = iistilde.New(&nethttp.Client{Timeout: config.RequestTimeout})
+	s.wafDetector = wafdetect.New(std)
+	s.xfsDetector = xfs.New(std)
+	s.iisTildeDetector = iistilde.New(std)
 	s.sameSiteScriptDetector = samesitescript.New()
-	s.longPwdDetector = longpwd.New(&nethttp.Client{Timeout: config.RequestTimeout})
-	s.vhostDetector = vhost.New(&nethttp.Client{Timeout: config.RequestTimeout})
-	s.esiDetector = esi.New(&nethttp.Client{Timeout: config.RequestTimeout})
-	s.solrInjectDetector = solrinject.New(&nethttp.Client{Timeout: config.RequestTimeout})
-	s.phpInjectDetector = phpinject.New(&nethttp.Client{Timeout: config.RequestTimeout})
-	s.javaReflectDetector = javareflect.New(&nethttp.Client{Timeout: config.RequestTimeout})
-	s.nodejsInjectDetector = nodejsinject.New(&nethttp.Client{Timeout: config.RequestTimeout})
-	s.argInjectDetector = arginject.New(&nethttp.Client{Timeout: config.RequestTimeout})
-	s.fileOpsDetector = fileops.New(&nethttp.Client{Timeout: config.RequestTimeout})
-	s.rscInjectDetector = rscinject.New(&nethttp.Client{Timeout: config.RequestTimeout})
-	s.webauthnDetector = webauthn.New(&nethttp.Client{Timeout: config.RequestTimeout})
-	s.http3DesyncDetector = http3desync.New(&nethttp.Client{Timeout: config.RequestTimeout})
-	s.cspAuditDetector = cspaudit.New(&nethttp.Client{Timeout: config.RequestTimeout})
-	s.cookieTossDetector = cookietoss.New(&nethttp.Client{Timeout: config.RequestTimeout})
-	s.webhookSigDetector = webhooksig.New(&nethttp.Client{Timeout: config.RequestTimeout})
+	s.longPwdDetector = longpwd.New(std)
+	s.vhostDetector = vhost.New(std)
+	s.esiDetector = esi.New(std)
+	s.solrInjectDetector = solrinject.New(std)
+	s.phpInjectDetector = phpinject.New(std)
+	s.javaReflectDetector = javareflect.New(std)
+	s.nodejsInjectDetector = nodejsinject.New(std)
+	s.argInjectDetector = arginject.New(std)
+	s.fileOpsDetector = fileops.New(std)
+	s.rscInjectDetector = rscinject.New(std)
+	s.webauthnDetector = webauthn.New(std)
+	s.http3DesyncDetector = http3desync.New(std)
+	s.cspAuditDetector = cspaudit.New(std)
+	s.cookieTossDetector = cookietoss.New(anonymousStd)
+	s.webhookSigDetector = webhooksig.New(std)
 	s.typeConfuseDetector = typeconfuse.New(httpClient)
 	s.apiOverexposeDetector = apioverexpose.New(httpClient)
 	s.openapiExposeDetector = openapiexpose.New(httpClient)
@@ -287,8 +294,8 @@ func (s *InternalScanner) initDiscovery(httpClient *http.Client) {
 }
 
 // initHeadless brings up a shared headless-browser pool whenever any
-// DOM-aware detector is enabled. Failures are logged (when verbose) and
-// the relevant detectors stay nil; the runner skips them at launch time.
+// DOM-aware detector is enabled. On failure the relevant detectors stay nil,
+// the runner skips them, and Scan reports the page as incomplete.
 func (s *InternalScanner) initHeadless(config *InternalScanConfig) {
 	maxBrowsers := config.HeadlessMaxBrowsers
 	if maxBrowsers <= 0 {
@@ -299,9 +306,17 @@ func (s *InternalScanner) initHeadless(config *InternalScanConfig) {
 		NavigateTimeout: config.RequestTimeout,
 		ExecPath:        config.ChromePath,
 		Headless:        true,
+		ProxyURL:        config.ProxyURL,
+		Insecure:        config.Insecure,
+		Guard:           s.guardBrowserRequest,
+		NoDownload:      config.Safe,
+	}
+	if config.Safe {
+		poolConfig.OnlyHosts = config.Scope.Hosts()
 	}
 	pool, poolErr := headless.NewPool(poolConfig)
 	if poolErr != nil {
+		s.headlessErr = poolErr
 		if config.Verbose {
 			fmt.Fprintf(os.Stderr, "[!] Headless browser unavailable: %v (DOM-aware detectors will be skipped)\n", poolErr)
 		}
@@ -314,6 +329,24 @@ func (s *InternalScanner) initHeadless(config *InternalScanConfig) {
 	if config.EnablePostMsg {
 		s.postMsgDetector = postmsg.New(pool).WithVerbose(config.Verbose)
 	}
+}
+
+// guardBrowserRequest puts the browser behind the scan's scope and rate limit
+// and gives its requests the scan's User-Agent and plain headers. The browser
+// stays logged out: it cannot tell which host a credential is meant for.
+//
+// Scripts, styles, images and fonts load from other hosts too, or pages built
+// from a CDN would not run; pages and API calls outside the scope do not. An
+// excluded path (logout) is never loaded, and with Safe nothing out of scope is.
+func (s *InternalScanner) guardBrowserRequest(ctx context.Context, rawURL string, asset bool) (map[string]string, error) {
+	err := s.client.Allow(ctx, rawURL)
+	if errors.Is(err, http.ErrOutOfScope) && asset && !s.config.Safe && !s.config.Scope.Excluded(rawURL) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return s.client.PublicIdentity(), nil
 }
 
 // needsHeadless reports whether any DOM-aware detector requires a

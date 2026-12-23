@@ -68,7 +68,7 @@ func init() {
 	scanCmd.Flags().StringVarP(&method, "method", "X", "GET", "HTTP method")
 	scanCmd.Flags().IntVar(&level, "level", 1, "Scan level (1-5)")
 	scanCmd.Flags().IntVar(&risk, "risk", 1, "Risk level (1-3)")
-	scanCmd.Flags().BoolVar(&jsonOutput, "json", false, "Output results as JSON")
+	scanCmd.Flags().BoolVar(&jsonOutput, "json", false, "Print the report as JSON on stdout, and nothing else there. With --output-dir the report files are written as well")
 	scanCmd.Flags().BoolVar(&htmlOutput, "html", false, "Output results as HTML report")
 	scanCmd.Flags().StringVar(&formatList, "format", "", "Comma-separated report formats: text,json,html,csv,md,sarif,junit,gitlab")
 	scanCmd.Flags().StringVar(&outputDir, "output-dir", "", "Directory to write report files (required for multiple formats)")
@@ -92,6 +92,8 @@ func init() {
 	scanCmd.Flags().StringVar(&jiraProject, "jira-project", "", "Jira project key for --jira-url (e.g. SEC)")
 	scanCmd.Flags().StringVar(&exportMinSev, "export-min-severity", "high", "Minimum severity to export as issues: critical,high,medium,low")
 	scanCmd.Flags().BoolVar(&exportDryRun, "export-dry-run", false, "Preview the issues that would be filed without sending them")
+	scanCmd.Flags().BoolVar(&safeMode, "safe", false, "Leave out checks that store data, lock accounts, load the target or contact third parties, and all external tools. Wins over other flags. Not read-only: payloads are still sent (use --profile passive for that)")
+	scanCmd.Flags().BoolVar(&noRedact, "no-redact", false, "Keep credentials (cookies, Authorization, tokens, passwords) in reports instead of masking them")
 	scanCmd.Flags().BoolVar(&disableOOB, "no-oob", false, "Disable Out-of-Band (OOB) testing for blind vulnerabilities")
 	scanCmd.Flags().BoolVar(&noDiscovery, "no-discovery", false, "Disable auto-discovery of injectable parameters")
 	scanCmd.Flags().BoolVar(&storageInj, "storage-inj", false, "Enable client-side storage injection testing (requires Chrome)")
@@ -199,7 +201,7 @@ func init() {
 // broadToggles are --no-* flags that change scan scope rather than switch one
 // detector off, so they stay visible in --help.
 var broadToggles = map[string]bool{
-	"no-scope": true, "no-oob": true, "no-discovery": true, "no-default-excludes": true,
+	"no-scope": true, "no-oob": true, "no-discovery": true, "no-default-excludes": true, "no-redact": true,
 }
 
 // hideLegacyToggles hides the per-detector --no-<name> flags from --help.

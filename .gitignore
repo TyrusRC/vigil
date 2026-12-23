@@ -76,6 +76,7 @@ docs/superpowers/
 # Markdown files (except README.md)
 *.md
 !README.md
+!CHANGELOG.md
 
 # Scan results output
 scan-output/

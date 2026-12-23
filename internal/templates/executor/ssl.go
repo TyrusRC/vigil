@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/TyrusRC/vigil/internal/http"
 	"github.com/TyrusRC/vigil/internal/templates"
 	"github.com/TyrusRC/vigil/internal/templates/matchers"
 )
@@ -186,6 +187,9 @@ func (e *SSLExecutor) Execute(ctx context.Context, target string, probe *templat
 // through an HTTP CONNECT proxy when SSLConfig.ProxyURL is set.
 func (e *SSLExecutor) dialTLS(ctx context.Context, host, port string) (*tls.Conn, error) {
 	addr := net.JoinHostPort(host, port)
+	if err := http.GuardTunnel(ctx, addr); err != nil {
+		return nil, err
+	}
 	tlsCfg := &tls.Config{
 		InsecureSkipVerify: true, //nolint:gosec // intentional for certificate inspection
 		ServerName:         host,

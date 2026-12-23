@@ -29,6 +29,18 @@ func (s *InternalScanner) Scan(ctx context.Context, target *core.Target, scanCon
 	}
 
 	targetURL := target.URL()
+	missed := &shortfall{}
+	s.shortfall = missed
+	defer missed.result(result)
+
+	if s.config.Scope != nil && !s.config.Scope.InScope(targetURL) {
+		missed.add(StopError, "%s is outside the configured scope; nothing was sent", targetURL)
+		return result, nil
+	}
+
+	if s.config.needsHeadless() && s.headlessPool == nil {
+		missed.add(StopError, "browser checks (DOM XSS, postMessage and similar) not run: no usable Chrome or Chromium (%v)", s.headlessErr)
+	}
 
 	fmt.Fprintf(os.Stderr, "[*] Internal scanner starting for: %s\n", targetURL)
 
@@ -64,6 +76,7 @@ func (s *InternalScanner) Scan(ctx context.Context, target *core.Target, scanCon
 	// One-Scanner-per-Scan is the contract — concurrent scans on the same
 	// InternalScanner instance are not supported.
 	applyScanConfigInPlace(s.client, scanConfig)
+	applyTransportConfig(s.infraClient, scanConfig)
 	scanClient := s.client
 
 	// Capture the real wire exchange per URL so findings whose detector attached
@@ -97,12 +110,17 @@ func (s *InternalScanner) Scan(ctx context.Context, target *core.Target, scanCon
 	// transient Docker/WSL connection bursts spiked the counter,
 	// killing goroutines that had already found real vulnerabilities.
 	checkHealth := func(phase string) bool {
-		if scanClient.ConnErrors() >= maxConnErr {
-			fmt.Fprintf(os.Stderr, "[!] Aborting scan after %s — target appears down (%d consecutive connection failures)\n", phase, scanClient.ConnErrors())
+		if run := scanClient.HostHealth(targetURL).Run; run >= maxConnErr && !answers(scanCtx, scanClient, targetURL) {
+			fmt.Fprintf(os.Stderr, "[!] Aborting scan after %s — target appears down (%d consecutive connection failures)\n", phase, run)
+			missed.add(StopTargetUnreachable, "the host stopped answering (%d failed connections in a row); aborted after %s", run, phase)
 			scanCancel()
 			return false
 		}
 		return true
+	}
+
+	if !checkHealth("an earlier page") {
+		return result, nil
 	}
 
 	// Reset the per-scan baseline cache. Each of the 7 bank-driven
@@ -144,7 +162,7 @@ func (s *InternalScanner) Scan(ctx context.Context, target *core.Target, scanCon
 		discoveryStarted := time.Now()
 		discoveryResult, discoveryErr := s.discoverOnce(scanCtx, targetURL)
 		if discoveryErr != nil {
-			result.Errors = append(result.Errors, fmt.Sprintf("discovery: %v", discoveryErr))
+			missed.add(StopError, "discovery: %v", discoveryErr)
 		} else if discoveryResult != nil {
 			discoveredParams = discoveryResult.Parameters
 			fmt.Fprintf(os.Stderr, "[+] Discovery found %d parameters from %d sources in %s\n",
@@ -243,6 +261,8 @@ func (s *InternalScanner) Scan(ctx context.Context, target *core.Target, scanCon
 	}
 	if len(params) > maxParams {
 		fmt.Fprintf(os.Stderr, "[*] Capping parameters from %d to %d (sorted by priority)\n", len(params), maxParams)
+		missed.add(StopParameterLimit, "%d parameters not tested: the limit is %d", len(params)-maxParams, maxParams)
+		missed.addUntested(paramLabels(params[maxParams:]))
 		params = params[:maxParams]
 	}
 
@@ -355,8 +375,10 @@ func (s *InternalScanner) Scan(ctx context.Context, target *core.Target, scanCon
 	// partialDir is where we flush intermediate results so early-phase
 	// findings survive if a later phase hangs or the process is killed.
 	partialDir := ""
+	var redactPartial func(core.Findings)
 	if scanConfig != nil && scanConfig.OutputDir != "" {
 		partialDir = scanConfig.OutputDir
+		redactPartial = scanConfig.Redact
 	}
 
 	// Phase 0: GraphQL introspection + injection. Runs FIRST because GraphQL
@@ -376,6 +398,9 @@ func (s *InternalScanner) Scan(ctx context.Context, target *core.Target, scanCon
 			gqlInjectCtx, gqlInjectCancel := context.WithTimeout(scanCtx, 60*time.Second)
 			s.runGraphQLInjection(gqlInjectCtx, &wg, findingsChan, gqlURL, scanClient)
 			wg.Wait()
+			if gqlInjectCtx.Err() != nil {
+				missed.add(StopTimeLimit, "GraphQL injection checks hit their time limit")
+			}
 			gqlInjectCancel()
 
 			// Advanced GraphQL checks (IDOR, SSRF, stored XSS, DoS, info disclosure).
@@ -383,9 +408,12 @@ func (s *InternalScanner) Scan(ctx context.Context, target *core.Target, scanCon
 			fmt.Fprintf(os.Stderr, "[*] GraphQL advanced checks on %s...\n", gqlURL)
 			gqlAdvCtx, gqlAdvCancel := context.WithTimeout(scanCtx, 45*time.Second)
 			s.runGraphQLAdvancedChecks(gqlAdvCtx, findingsChan, gqlURL, scanClient)
+			if gqlAdvCtx.Err() != nil {
+				missed.add(StopTimeLimit, "advanced GraphQL checks hit their time limit")
+			}
 			gqlAdvCancel()
 		}
-		flushPartialFindings(&findingsMu, &collectedFindings, partialDir)
+		flushPartialFindings(&findingsMu, &collectedFindings, partialDir, redactPartial)
 	}
 
 	// Phase 1: parameter-injection tests in 3 tiers by priority.
@@ -429,13 +457,13 @@ func (s *InternalScanner) Scan(ctx context.Context, target *core.Target, scanCon
 			fmt.Fprintf(os.Stderr, "[*] Phase 1a: body params — priority detectors (%d)...\n", len(tier1))
 			s.runParameterTests(paramCtx, &wg, findingsChan, tier1, targetURL, method, scanClient, prog, priorityFilter)
 			wg.Wait()
-			flushPartialFindings(&findingsMu, &collectedFindings, partialDir)
+			flushPartialFindings(&findingsMu, &collectedFindings, partialDir, redactPartial)
 		}
 		if len(tier2) > 0 {
 			fmt.Fprintf(os.Stderr, "[*] Phase 1b: query/path/cookie — top 5 detectors (%d)...\n", len(tier2))
 			s.runParameterTests(paramCtx, &wg, findingsChan, tier2, targetURL, method, scanClient, prog, priorityFilter)
 			wg.Wait()
-			flushPartialFindings(&findingsMu, &collectedFindings, partialDir)
+			flushPartialFindings(&findingsMu, &collectedFindings, partialDir, redactPartial)
 		}
 		if len(tier3) > 0 {
 			fmt.Fprintf(os.Stderr, "[*] Phase 1c: headers/noise — sqli+cmdi only (%d)...\n", len(tier3))
@@ -449,23 +477,32 @@ func (s *InternalScanner) Scan(ctx context.Context, target *core.Target, scanCon
 			fmt.Fprintf(os.Stderr, "[*] Phase 1d: body params — remaining detectors (%d)...\n", len(tier1))
 			s.runParameterTests(paramCtx, &wg, findingsChan, tier1, targetURL, method, scanClient, nil, exceptDetectors(priorityDetectors))
 			wg.Wait()
-			flushPartialFindings(&findingsMu, &collectedFindings, partialDir)
+			flushPartialFindings(&findingsMu, &collectedFindings, partialDir, redactPartial)
+		}
+		if paramCtx.Err() != nil {
+			missed.add(StopTimeLimit, "parameter tests hit their time limit")
+			if s.coverageTracker != nil {
+				missed.addUntested(s.coverageTracker.Untested(targetURL))
+			}
 		}
 	}
-	flushPartialFindings(&findingsMu, &collectedFindings, partialDir)
+	flushPartialFindings(&findingsMu, &collectedFindings, partialDir, redactPartial)
 
 	// (GraphQL probe already ran in Phase 0 above.)
 
-	// Phase 1.5: URL-level tests with a hard 90s cap so slow targets
-	// (WebLogic, etc.) don't block the entire scan.
+	// Phase 1.5: URL-level tests, capped so slow targets (WebLogic, etc.)
+	// don't block the entire scan.
 	if checkHealth("Phase 1") {
 		prog.SetPhase("url-level")
 		fmt.Fprintf(os.Stderr, "[*] Phase 1.5: URL-level tests...\n")
-		urlCtx, urlCancel := context.WithTimeout(scanCtx, 90*time.Second)
+		urlCtx, urlCancel := urlPhaseContext(scanCtx)
 		s.runURLLevelTests(urlCtx, &wg, findingsChan, targetURL, scanConfig)
 		wg.Wait()
+		if urlCtx.Err() != nil {
+			missed.add(StopTimeLimit, "URL-level checks hit their time limit")
+		}
 		urlCancel()
-		flushPartialFindings(&findingsMu, &collectedFindings, partialDir)
+		flushPartialFindings(&findingsMu, &collectedFindings, partialDir, redactPartial)
 	}
 
 	// Phase 1.6: Template scanning (runs after URL-level to avoid WAF
@@ -479,7 +516,7 @@ func (s *InternalScanner) Scan(ctx context.Context, target *core.Target, scanCon
 		}
 		s.runTemplateTests(scanCtx, &wg, findingsChan, target, proxyURL, scanConfig)
 		wg.Wait()
-		flushPartialFindings(&findingsMu, &collectedFindings, partialDir)
+		flushPartialFindings(&findingsMu, &collectedFindings, partialDir, redactPartial)
 	}
 
 	// Phase 1.8: Stored XSS (inject→crawl→match→confirm). Runs after injection
@@ -499,15 +536,27 @@ func (s *InternalScanner) Scan(ctx context.Context, target *core.Target, scanCon
 			}
 		}()
 		wg.Wait()
-		flushPartialFindings(&findingsMu, &collectedFindings, partialDir)
+		flushPartialFindings(&findingsMu, &collectedFindings, partialDir, redactPartial)
 	}
 
 	// Phase 2: OOB detection (after SQLi/XSS, wait for OOB client with timeout)
 	prog.SetPhase("oob")
 	fmt.Fprintf(os.Stderr, "[*] Phase 2: OOB / blind-vulnerability detection...\n")
-	s.runOOBTests(scanCtx, &wg, findingsChan, result, params, targetURL, method, scanClient)
+	s.runOOBTests(scanCtx, &wg, findingsChan, params, targetURL, method, scanClient)
 
 	wg.Wait()
+
+	// Judge completeness only now: a host that died during the last phase left
+	// checks that silently found nothing.
+	switch h := scanClient.HostHealth(targetURL); {
+	case ctx.Err() != nil:
+		missed.add(stopReasonOf(ctx), "the scan ended before all checks ran")
+	case scanCtx.Err() != nil: // checkHealth already said why
+	case !answers(scanCtx, scanClient, targetURL):
+		missed.add(StopTargetUnreachable, "the host does not answer (%d of %d requests failed)", h.Failed, h.OK+h.Failed)
+	case h.MaxRun >= maxConnErr:
+		missed.add(StopTargetUnreachable, "the host was down for part of the scan (%d failed connections in a row)", h.MaxRun)
+	}
 
 	// Close channel and wait for collector to finish
 	close(findingsChan)

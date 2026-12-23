@@ -146,6 +146,17 @@ func runSAST(cmd *cobra.Command, args []string) error {
 		StartTime: time.Now().Add(-result.Duration),
 		EndTime:   time.Now(),
 		Duration:  result.Duration,
+		Complete:  ctx.Err() == nil,
+	}
+	if !scanResult.Complete {
+		scanResult.StopReason = scanner.StopInterrupted
+	}
+	for _, path := range args {
+		status := scanner.TargetStatus{URL: path, Status: scanner.TargetComplete, StopReason: scanResult.StopReason, Pages: 1}
+		if !scanResult.Complete {
+			status.Status = scanner.TargetIncomplete
+		}
+		scanResult.TargetStatus = append(scanResult.TargetStatus, status)
 	}
 	report := reporting.NewReport(scanResult)
 	if err := writeReports(report, formats, sastOutputDir); err != nil {

@@ -11,8 +11,12 @@ package headless
 import (
 	"context"
 	"errors"
+	"fmt"
+	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
+	"strings"
 	"sync"
 	"time"
 
@@ -31,6 +35,18 @@ type PoolConfig struct {
 	ExecPath        string        // Optional Chrome binary path
 	Headless        bool          // Run in headless mode (default true)
 	ProxyURL        string        // Optional proxy URL
+	Insecure        bool          // Accept invalid TLS certificates
+	NoDownload      bool          // Fail when no browser is installed instead of downloading one
+
+	// OnlyHosts, when not empty, are the only hosts the browser can connect to
+	// ("*.example.com" allowed). It also covers what Guard cannot see:
+	// WebSockets, favicons and the browser's own requests.
+	OnlyHosts []string
+
+	// Guard, when set, decides about every request a page makes, each redirect
+	// hop included. It returns headers to add, or an error to block the request.
+	// asset is true for passive page parts: scripts, styles, images, fonts.
+	Guard func(ctx context.Context, url string, asset bool) (map[string]string, error)
 }
 
 // DefaultPoolConfig returns a default pool configuration.
@@ -126,16 +142,40 @@ func NewPool(config PoolConfig) (*Pool, error) {
 		l = l.Bin(config.ExecPath)
 	} else if found := findChrome(); found != "" {
 		l = l.Bin(found)
+	} else if config.NoDownload {
+		cached := launcher.NewBrowser() // an earlier download is fine
+		if cached.Validate() != nil {
+			return nil, ErrBrowserUnavailable
+		}
+		l = l.Bin(cached.BinPath())
 	}
 	// (else: launcher auto-downloads Chromium under ~/.cache/rod)
 
 	if config.ProxyURL != "" {
-		l = l.Proxy(config.ProxyURL)
+		// Chrome sends loopback traffic around a proxy unless told otherwise.
+		l = l.Proxy(config.ProxyURL).Set("proxy-bypass-list", "<-loopback>")
+	}
+	if len(config.OnlyHosts) > 0 {
+		rules := "MAP * ~NOTFOUND"
+		hosts := config.OnlyHosts
+		if u, err := url.Parse(config.ProxyURL); err == nil && u.Hostname() != "" {
+			hosts = append([]string{u.Hostname()}, hosts...)
+		}
+		for _, h := range hosts {
+			if strings.Contains(h, ":") {
+				h = "[" + h + "]" // IPv6
+			}
+			rules += ", EXCLUDE " + h
+		}
+		l = l.Set("host-resolver-rules", rules)
+	}
+	if config.Insecure {
+		l = l.Set("ignore-certificate-errors")
 	}
 
 	controlURL, err := l.Launch()
 	if err != nil {
-		return nil, ErrBrowserUnavailable
+		return nil, fmt.Errorf("%w: %v", ErrBrowserUnavailable, err)
 	}
 
 	browser := rod.New().ControlURL(controlURL)
@@ -248,10 +288,55 @@ func (p *Pool) newPage(ctx context.Context) (*Page, error) {
 	// builds disable EvalOnNewDocument under sandbox restrictions.
 	_, _ = rodPage.EvalOnNewDocument(stealthScript)
 
-	return &Page{
-		page:            rodPage,
-		navigateTimeout: p.config.NavigateTimeout,
-	}, nil
+	page := &Page{page: rodPage, navigateTimeout: p.config.NavigateTimeout}
+	if p.config.Guard != nil {
+		if err := page.guard(p.config.Guard); err != nil {
+			page.close()
+			return nil, err
+		}
+	}
+	return page, nil
+}
+
+// guard routes every request of the page through allow.
+func (p *Page) guard(allow func(ctx context.Context, url string, asset bool) (map[string]string, error)) error {
+	router := p.page.HijackRequests()
+	err := router.Add("*", "", func(h *rod.Hijack) {
+		asset := false
+		switch h.Request.Type() {
+		case proto.NetworkResourceTypeScript, proto.NetworkResourceTypeStylesheet, proto.NetworkResourceTypeImage,
+			proto.NetworkResourceTypeFont, proto.NetworkResourceTypeMedia:
+			asset = true
+		}
+		target := h.Request.URL()
+		if target == nil || (target.Scheme != "http" && target.Scheme != "https") {
+			h.ContinueRequest(&proto.FetchContinueRequest{})
+			return
+		}
+		add, err := allow(h.Request.Req().Context(), target.String(), asset)
+		if err != nil {
+			h.Response.Fail(proto.NetworkErrorReasonBlockedByClient)
+			return
+		}
+		cont := &proto.FetchContinueRequest{}
+		if len(add) > 0 {
+			for name, value := range h.Request.Headers() {
+				if _, replaced := add[http.CanonicalHeaderKey(name)]; !replaced {
+					cont.Headers = append(cont.Headers, &proto.FetchHeaderEntry{Name: name, Value: value.String()})
+				}
+			}
+			for name, value := range add {
+				cont.Headers = append(cont.Headers, &proto.FetchHeaderEntry{Name: name, Value: value})
+			}
+		}
+		h.ContinueRequest(cont)
+	})
+	if err != nil {
+		return err
+	}
+	p.router = router
+	go router.Run()
+	return nil
 }
 
 // findChrome searches for Chrome/Chromium in common locations. Returned

@@ -45,6 +45,10 @@ type Options struct {
 	ProxyURL string
 	Insecure bool
 	Timeout  time.Duration
+	// NewClient, when set, builds the client for each attempt instead of the
+	// fields above. The scanner uses it to keep attempts behind its scope and
+	// rate limit.
+	NewClient func() *http.Client
 }
 
 // transport builds a plain net/http.Transport honoring the scan's
@@ -68,6 +72,9 @@ func (o Options) transport() *http.Transport {
 // look successful.
 func Detect(ctx context.Context, loginURL string, opts Options) (*core.Finding, error) {
 	newClient := func() *http.Client {
+		if opts.NewClient != nil {
+			return opts.NewClient()
+		}
 		timeout := opts.Timeout
 		if timeout <= 0 {
 			timeout = 30 * time.Second

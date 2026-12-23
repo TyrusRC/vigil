@@ -54,12 +54,14 @@ const publicNPMRegistry = "https://registry.npmjs.org/"
 
 // Detector probes the host for manifest leaks.
 type Detector struct {
-	client *vigilhttp.Client
+	client   *vigilhttp.Client // for the target
+	registry *vigilhttp.Client // for the public package registry
 }
 
-// New returns a Detector wired to the project's shared HTTP client.
-func New(client *vigilhttp.Client) *Detector {
-	return &Detector{client: client}
+// New returns a Detector. client reaches the target; registry reaches the public
+// package registry, which is out of scope and must not see credentials.
+func New(client, registry *vigilhttp.Client) *Detector {
+	return &Detector{client: client, registry: registry}
 }
 
 // Result carries findings emitted by Detect.
@@ -155,7 +157,7 @@ func (d *Detector) findUnregisteredNPMDeps(ctx context.Context, body string) []s
 // is registered. 200 = registered (safe); 404 = unregistered (the
 // attacker can claim it).
 func (d *Detector) npmExists(ctx context.Context, name string) bool {
-	resp, err := d.client.Get(ctx, publicNPMRegistry+url.PathEscape(name))
+	resp, err := d.registry.Get(ctx, publicNPMRegistry+url.PathEscape(name))
 	if err != nil || resp == nil {
 		// Network blip — fail closed (assume registered) so we don't FP.
 		return true

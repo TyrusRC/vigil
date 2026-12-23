@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net"
 	"net/url"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -17,8 +18,12 @@ import (
 // Finding represents a discovered security vulnerability.
 type Finding struct {
 	// Identification
-	ID   string `json:"id"`
+	ID   string `json:"id"` // random per run
 	Tool string `json:"tool,omitempty"`
+	// Class is the machine id of the finding type and Fingerprint identifies the
+	// same bug across runs; see AssignIdentity.
+	Class       string `json:"class,omitempty"`
+	Fingerprint string `json:"fingerprint,omitempty"`
 
 	// Classification
 	Type       string     `json:"type"`
@@ -288,12 +293,12 @@ func confidenceScore(c Confidence) int {
 	}
 }
 
-// MergeSameRoot collapses findings that share the same (Title, Parameter) into
-// one finding per root cause, collecting the affected URLs. URL-level findings
-// (e.g. "Web Cache Deception" on 43 different paths) become one entry with the
-// highest severity/confidence and an AffectedURLs list in Metadata. Param-level
-// injection findings that differ only by URL keep the URL that had the strongest
-// evidence. Call after Deduplicate.
+// MergeSameRoot collapses findings that are the same bug (see identityKey) into
+// one, collecting the affected URLs. A site-wide issue seen on 43 pages (e.g.
+// "Web Cache Deception") becomes one entry per origin with the highest
+// severity/confidence and an affected_urls list in Metadata. A parameter finding
+// is merged only with the same parameter of the same path, and findings on
+// different hosts are never merged. Call after Deduplicate.
 func (f Findings) MergeSameRoot() Findings {
 	type group struct {
 		best *Finding
@@ -303,45 +308,52 @@ func (f Findings) MergeSameRoot() Findings {
 	order := make([]string, 0, len(f))
 
 	for _, finding := range f {
-		key := fmt.Sprintf("%d:%s|%d:%s", len(finding.Title), finding.Title, len(finding.Parameter), finding.Parameter)
-		if g, ok := groups[key]; !ok {
-			groups[key] = &group{best: finding, urls: []string{finding.URL}}
+		key := finding.identityKey()
+		g, ok := groups[key]
+		if !ok {
+			g = &group{best: finding}
+			groups[key] = g
 			order = append(order, key)
-		} else {
-			g.urls = append(g.urls, finding.URL)
-			if severityScore(finding.Severity) > severityScore(g.best.Severity) ||
-				(severityScore(finding.Severity) == severityScore(g.best.Severity) &&
-					confidenceScore(finding.Confidence) > confidenceScore(g.best.Confidence)) {
-				oldURL := g.best.URL
-				g.best = finding
-				// Keep the best URL, the rest go to affected list
-				_ = oldURL
-			}
+		} else if betterRepresentative(finding, g.best) {
+			g.best = finding
+		}
+		g.urls = append(g.urls, finding.URL)
+		// Keep what an earlier merge (one per crawled page) already collected.
+		if earlier, ok := finding.Metadata["affected_urls"].([]string); ok {
+			g.urls = append(g.urls, earlier...)
 		}
 	}
 
 	result := make(Findings, 0, len(order))
 	for _, key := range order {
 		g := groups[key]
-		if len(g.urls) > 1 {
-			// Deduplicate URLs
-			seen := make(map[string]bool)
-			unique := make([]string, 0, len(g.urls))
-			for _, u := range g.urls {
-				if !seen[u] {
-					seen[u] = true
-					unique = append(unique, u)
-				}
-			}
+		sort.Strings(g.urls)
+		if urls := slices.Compact(g.urls); len(urls) > 1 {
 			if g.best.Metadata == nil {
 				g.best.Metadata = make(map[string]interface{})
 			}
-			g.best.Metadata["affected_urls"] = unique
-			g.best.Metadata["affected_count"] = len(unique)
+			g.best.Metadata["affected_urls"] = urls
+			g.best.Metadata["affected_count"] = len(urls)
 		}
 		result = append(result, g.best)
 	}
 	return result
+}
+
+// betterRepresentative reports whether candidate should stand for a group of
+// merged findings. Ties go to the shortest, then alphabetically first URL, so
+// the choice does not depend on which detector finished first.
+func betterRepresentative(candidate, incumbent *Finding) bool {
+	if c, i := severityScore(candidate.Severity), severityScore(incumbent.Severity); c != i {
+		return c > i
+	}
+	if c, i := confidenceScore(candidate.Confidence), confidenceScore(incumbent.Confidence); c != i {
+		return c > i
+	}
+	if len(candidate.URL) != len(incumbent.URL) {
+		return len(candidate.URL) < len(incumbent.URL)
+	}
+	return candidate.URL < incumbent.URL
 }
 
 // severityScore returns a numeric score for severity comparison.

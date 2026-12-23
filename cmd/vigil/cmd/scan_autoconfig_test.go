@@ -7,6 +7,8 @@ import (
 	"testing"
 
 	"github.com/spf13/cobra"
+
+	vigilhttp "github.com/TyrusRC/vigil/internal/http"
 )
 
 // --dry-run promises that no traffic is sent, so recon must not probe.
@@ -21,7 +23,7 @@ func TestAutoConfigSendsNoTrafficOnDryRun(t *testing.T) {
 	defer func() { dryRun, profile = prevDry, prevProfile }()
 	dryRun, profile = true, ""
 
-	autoConfig(&cobra.Command{}, []string{srv.URL + "/"})
+	autoConfig(&cobra.Command{}, []string{srv.URL + "/"}, vigilhttp.NewClient())
 	if n := hits.Load(); n != 0 {
 		t.Fatalf("recon sent %d requests during --dry-run", n)
 	}
@@ -37,7 +39,7 @@ func TestAutoConfigBacksOffWhenTargetRateLimits(t *testing.T) {
 	defer func() { dryRun, ratePerSec, profile = prevDry, prevRate, prevProfile }()
 	dryRun, ratePerSec, profile = false, 0, "quick"
 
-	autoConfig(&cobra.Command{}, []string{srv.URL + "/"})
+	autoConfig(&cobra.Command{}, []string{srv.URL + "/"}, vigilhttp.NewClient())
 	if ratePerSec != autoRateLimitPerSec {
 		t.Fatalf("rate = %v, want %v", ratePerSec, float64(autoRateLimitPerSec))
 	}

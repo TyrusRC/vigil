@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"strings"
 
+	"github.com/TyrusRC/vigil/internal/http"
 	"github.com/TyrusRC/vigil/internal/templates"
 	"github.com/TyrusRC/vigil/internal/templates/matchers"
 )
@@ -173,13 +174,16 @@ func decodeNetworkData(data string, dataType string) ([]byte, error) {
 // dialWithProxy dials a TCP connection, optionally tunnelling through an HTTP
 // CONNECT proxy when NetworkConfig.ProxyURL is set.
 func (e *NetworkExecutor) dialWithProxy(ctx context.Context, network, addr string) (net.Conn, error) {
+	if err := http.GuardTunnel(ctx, addr); err != nil {
+		return nil, err
+	}
 	if e.config.ProxyURL == "" {
 		return e.dialer.DialContext(ctx, network, addr)
 	}
 
 	proxyURL, err := url.Parse(e.config.ProxyURL)
 	if err != nil {
-		return e.dialer.DialContext(ctx, network, addr)
+		return nil, fmt.Errorf("invalid proxy URL: %w", err)
 	}
 
 	proxyAddr := proxyURL.Host
