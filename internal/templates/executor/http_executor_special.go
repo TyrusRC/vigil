@@ -15,6 +15,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/TyrusRC/vigil/internal/http"
 	"github.com/TyrusRC/vigil/internal/templates"
 	"github.com/TyrusRC/vigil/internal/templates/matchers"
 )
@@ -173,6 +174,10 @@ func (e *Executor) executeUnsafeRawRequest(ctx context.Context, tmpl *templates.
 	}
 	addr := net.JoinHostPort(host, port)
 
+	if err := http.GuardRaw(ctx); err != nil {
+		result.Error = fmt.Errorf("unsafe raw: %w", err)
+		return result
+	}
 	dialer := &net.Dialer{Timeout: e.config.Timeout}
 	var conn net.Conn
 	if parsed.Scheme == "https" {
@@ -301,6 +306,13 @@ func (e *Executor) executeHTTPPipeline(ctx context.Context, tmpl *templates.Temp
 	}
 	addr := net.JoinHostPort(host, port)
 
+	if err := http.GuardRaw(ctx); err != nil {
+		return []*templates.ExecutionResult{{
+			TemplateID: tmpl.ID, TemplateName: tmpl.Info.Name,
+			Severity: tmpl.Info.Severity, URL: targetURL,
+			Timestamp: time.Now(), Error: err,
+		}}
+	}
 	dialer := &net.Dialer{Timeout: e.config.Timeout}
 	var conn net.Conn
 	if parsed.Scheme == "https" {

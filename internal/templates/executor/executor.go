@@ -51,6 +51,10 @@ type Config struct {
 	// ProxyURL routes all HTTP and protocol traffic through a proxy (e.g. http://127.0.0.1:8080 for Burp Suite).
 	ProxyURL string
 
+	// Client, when set, is cloned for every template request in place of a new
+	// client built from the fields below.
+	Client *http.Client
+
 	// Headers, Cookies, UserAgent apply to every template HTTP request,
 	// matching the behavior of the native detectors so Burp-Suite
 	// proxying and authenticated scans work consistently.
@@ -87,16 +91,9 @@ func DefaultConfig() *Config {
 	}
 }
 
-// New creates a new template executor.
-func New(config *Config) *Executor {
-	if config == nil {
-		config = DefaultConfig()
-	}
-
-	client := http.NewClient().
-		WithTimeout(config.Timeout).
-		WithFollowRedirects(config.FollowRedirects)
-
+// newClient builds a client from the transport settings in config.
+func newClient(config *Config) *http.Client {
+	client := http.NewClient()
 	if config.ProxyURL != "" {
 		client = client.WithProxy(config.ProxyURL)
 	}
@@ -112,6 +109,22 @@ func New(config *Config) *Executor {
 	if config.Insecure {
 		client = client.WithInsecure(true)
 	}
+	return client
+}
+
+// New creates a new template executor.
+func New(config *Config) *Executor {
+	if config == nil {
+		config = DefaultConfig()
+	}
+
+	client := config.Client
+	if client == nil {
+		client = newClient(config)
+	}
+	client = client.Clone().
+		WithTimeout(config.Timeout).
+		WithFollowRedirects(config.FollowRedirects)
 
 	// Initialize DNS executor
 	dnsConfig := config.DNSConfig

@@ -14,6 +14,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	vigilhttp "github.com/TyrusRC/vigil/internal/http"
 )
 
 // h1LastByteBurst sends concurrency identical requests over keep-alive
@@ -170,6 +172,9 @@ func (d *Detector) h1LastByteBurst(ctx context.Context, target, method, body str
 // the same goroutine is somehow scheduled to write again before the kernel
 // flushes.
 func dialOne(ctx context.Context, scheme, addr, sni string) (net.Conn, error) {
+	if err := vigilhttp.GuardRaw(ctx); err != nil {
+		return nil, err
+	}
 	dialer := &net.Dialer{Timeout: 8 * time.Second}
 	raw, err := dialer.DialContext(ctx, "tcp", addr)
 	if err != nil {

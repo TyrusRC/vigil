@@ -27,6 +27,7 @@ func (c *Client) Clone() *Client {
 		paramOverride:   c.paramOverride,
 		siblingParams:   c.siblingParams,
 		recorder:        c.recorder,
+		health:          c.health,
 	}
 	for k, v := range c.headers {
 		cloned.headers[k] = v

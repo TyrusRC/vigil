@@ -18,6 +18,8 @@ import (
 
 	"golang.org/x/net/http2"
 	"golang.org/x/net/http2/hpack"
+
+	vigilhttp "github.com/TyrusRC/vigil/internal/http"
 )
 
 // errH2NotNegotiated is returned when the server does not advertise h2 via
@@ -130,6 +132,9 @@ func (d *Detector) h2SinglePacketBurst(ctx context.Context, target, method, body
 // dialH2 opens a TLS connection with ALPN h2 negotiation. Returns
 // errH2NotNegotiated if the server picks h1 or refuses h2.
 func dialH2(ctx context.Context, addr, sni string) (*tls.Conn, error) {
+	if err := vigilhttp.GuardRaw(ctx); err != nil {
+		return nil, err
+	}
 	dialer := &net.Dialer{Timeout: 10 * time.Second}
 	raw, err := dialer.DialContext(ctx, "tcp", addr)
 	if err != nil {

@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"github.com/TyrusRC/vigil/internal/core"
+
+	vigilhttp "github.com/TyrusRC/vigil/internal/http"
 )
 
 // Detector probes a target for CL.0 desync and h2c upgrade
@@ -211,6 +213,9 @@ func timedSend(ctx context.Context, hostPort, req string, timeout time.Duration)
 // rawSend opens a TCP connection, writes req, reads until EOF or
 // timeout, and returns the response body and elapsed time.
 func rawSend(ctx context.Context, hostPort, req string, timeout time.Duration) (string, time.Duration, error) {
+	if err := vigilhttp.GuardRaw(ctx); err != nil {
+		return "", 0, err
+	}
 	dialer := &net.Dialer{Timeout: timeout}
 	conn, err := dialer.DialContext(ctx, "tcp", hostPort)
 	if err != nil {
@@ -220,7 +225,7 @@ func rawSend(ctx context.Context, hostPort, req string, timeout time.Duration) (
 	_ = conn.SetDeadline(time.Now().Add(timeout))
 
 	start := time.Now()
-	if _, err := conn.Write([]byte(req)); err != nil {
+	if _, err := conn.Write([]byte(vigilhttp.IdentifyRaw(ctx, req))); err != nil {
 		return "", 0, err
 	}
 	var sb strings.Builder

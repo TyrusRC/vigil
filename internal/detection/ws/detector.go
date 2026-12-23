@@ -147,6 +147,7 @@ func (d *Detector) baseDialOpts(target string, timeout time.Duration) dialOpts {
 		proxyURL:  cfg.ProxyURL,
 		insecure:  cfg.Insecure,
 		timeout:   timeout,
+		allow:     d.client.Allow,
 	}
 }
 

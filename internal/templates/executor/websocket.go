@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/TyrusRC/vigil/internal/http"
 	"github.com/TyrusRC/vigil/internal/templates"
 	"github.com/TyrusRC/vigil/internal/templates/matchers"
 	"github.com/gobwas/ws"
@@ -68,6 +69,11 @@ func (e *WebSocketExecutor) Execute(ctx context.Context, target string, probe *t
 		wsDialer.NetDial = e.makeProxyDialer()
 	}
 
+	if u, err := url.Parse(wsURL); err == nil {
+		if err := http.GuardTunnel(ctx, u.Host); err != nil {
+			return nil, err
+		}
+	}
 	conn, _, _, err := wsDialer.Dial(dialCtx, wsURL)
 	if err != nil {
 		return nil, fmt.Errorf("websocket executor: dial %s: %w", wsURL, err)
@@ -136,9 +142,7 @@ func (e *WebSocketExecutor) makeProxyDialer() func(ctx context.Context, network,
 	return func(ctx context.Context, network, addr string) (net.Conn, error) {
 		proxyURL, err := url.Parse(proxyURLStr)
 		if err != nil {
-			// Fall back to direct dial on bad proxy URL.
-			dialer := &net.Dialer{Timeout: timeout}
-			return dialer.DialContext(ctx, network, addr)
+			return nil, fmt.Errorf("invalid proxy URL: %w", err)
 		}
 
 		proxyAddr := proxyURL.Host

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/TyrusRC/vigil/internal/core"
+	vigilhttp "github.com/TyrusRC/vigil/internal/http"
 )
 
 // Detector is the scanner-side wrapper. It POSTs two form submissions
@@ -101,6 +102,7 @@ func (d *Detector) Detect(ctx context.Context, loginURL string, opts DetectOptio
 func (d *Detector) timePost(ctx context.Context, target string, opts DetectOptions, password string) (time.Duration, error) {
 	ctx, cancel := context.WithTimeout(ctx, opts.Timeout)
 	defer cancel()
+	ctx, waited := vigilhttp.TrackWait(ctx)
 	form := url.Values{}
 	form.Set(opts.UsernameField, opts.Username)
 	form.Set(opts.PasswordField, password)
@@ -118,7 +120,7 @@ func (d *Detector) timePost(ctx context.Context, target string, opts DetectOptio
 	}
 	_, _ = io.Copy(io.Discard, resp.Body)
 	_ = resp.Body.Close()
-	return time.Since(start), nil
+	return time.Since(start) - waited(), nil
 }
 
 func (d *Detector) toFinding(target string, a Result, longLen int) *core.Finding {

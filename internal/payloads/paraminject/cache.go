@@ -79,9 +79,7 @@ func (c *Cache) FetchTimed(ctx context.Context, client *http.Client, target stri
 func (c *Cache) fetchEntry(ctx context.Context, client *http.Client, target string, maxBodyBytes int64) (string, *http.Response, time.Duration, error) {
 	if c == nil {
 		// nil cache: measure on every call.
-		start := time.Now()
-		body, resp, err := Fetch(ctx, client, target, maxBodyBytes)
-		return body, resp, time.Since(start), err
+		return FetchTimed(ctx, client, target, maxBodyBytes)
 	}
 	key := cacheKey(target, maxBodyBytes)
 
@@ -119,9 +117,7 @@ func (c *Cache) fetchEntry(ctx context.Context, client *http.Client, target stri
 
 	// Actually fetch outside the lock so concurrent fetches for
 	// different targets don't serialise.
-	start := time.Now()
-	body, resp, err := Fetch(ctx, client, target, maxBodyBytes)
-	dur := time.Since(start)
+	body, resp, dur, err := FetchTimed(ctx, client, target, maxBodyBytes)
 	pending.ce = cacheEntry{body: body, response: resp, err: err, duration: dur}
 
 	c.mu.Lock()

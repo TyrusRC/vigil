@@ -31,6 +31,8 @@ type dialOpts struct {
 	proxyURL  string
 	insecure  bool
 	timeout   time.Duration
+	// allow applies the scan's scope and rate limit before the dial.
+	allow func(ctx context.Context, rawURL string) error
 }
 
 // dialResult is the minimal outcome we care about: did the upgrade
@@ -48,6 +50,11 @@ type dialResult struct {
 func dialWS(ctx context.Context, opts dialOpts) (*dialResult, error) {
 	if opts.timeout <= 0 {
 		opts.timeout = 10 * time.Second
+	}
+	if opts.allow != nil {
+		if err := opts.allow(ctx, opts.url); err != nil {
+			return nil, err
+		}
 	}
 	dialCtx, cancel := context.WithTimeout(ctx, opts.timeout)
 	defer cancel()
@@ -119,8 +126,7 @@ func makeProxyDialer(proxyURL string, timeout time.Duration) func(ctx context.Co
 	return func(ctx context.Context, network, addr string) (net.Conn, error) {
 		u, err := url.Parse(proxyURL)
 		if err != nil {
-			d := &net.Dialer{Timeout: timeout}
-			return d.DialContext(ctx, network, addr)
+			return nil, fmt.Errorf("invalid proxy URL: %w", err)
 		}
 		proxyAddr := u.Host
 		if !strings.Contains(proxyAddr, ":") {

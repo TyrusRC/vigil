@@ -17,7 +17,6 @@ import (
 	"time"
 
 	"github.com/TyrusRC/vigil/internal/core"
-	"github.com/TyrusRC/vigil/internal/loadguard"
 	"github.com/TyrusRC/vigil/internal/scope"
 )
 
@@ -112,6 +111,9 @@ type Client struct {
 	// wafWarnOnce ensures the WAF-block stderr warning fires only once.
 	wafWarnOnce sync.Once
 
+	// health counts answered and failed requests per host; shared by clones.
+	health *healthTracker
+
 	// recorder, when set, captures the real request/response dump per URL so
 	// findings without their own attached exchange can be backfilled with the
 	// genuine wire traffic. Shared across Clones (pointer copied, not deep).
@@ -139,6 +141,7 @@ func NewClient() *Client {
 		timeout:         DefaultTimeout,
 		followRedirects: true,
 		userAgent:       "vigil/1.0",
+		health:          newHealthTracker(),
 	}
 	c.buildHTTPClient()
 	return c
@@ -248,11 +251,10 @@ func (c *Client) buildHTTPClient() {
 		IdleConnTimeout:     90 * time.Second,
 	}
 
-	// Set proxy if configured. An invalid proxy URL is surfaced as a warning
-	// rather than silently ignored, so the operator knows traffic is not
-	// being routed through the intended proxy (e.g. Burp Suite).
+	// Set proxy if configured. With an invalid proxy URL every request fails:
+	// going direct would send traffic past the proxy the operator asked for.
 	if proxy, err := resolveProxy(c.proxyURL); err != nil {
-		fmt.Fprintf(os.Stderr, "[!] %v; proceeding without proxy\n", err)
+		transport.Proxy = invalidProxy(err)
 	} else if proxy != nil {
 		transport.Proxy = http.ProxyURL(proxy)
 	}
@@ -262,27 +264,36 @@ func (c *Client) buildHTTPClient() {
 		Timeout:   c.timeout,
 	}
 
-	// Configure redirect policy. The closure snapshots c.followRedirects and
-	// c.scope under the lock at redirect time, so a scope attached later via
-	// WithScope takes effect without rebuilding the client. An out-of-scope
-	// redirect is not followed (the 3xx response is returned).
+	// A followed redirect is a request of its own, so it takes a slot of the
+	// rate limit too.
 	c.httpClient.CheckRedirect = func(req *http.Request, via []*http.Request) error {
-		c.mu.Lock()
-		follow := c.followRedirects
-		sc := c.scope
-		c.mu.Unlock()
-
-		if !follow {
-			return http.ErrUseLastResponse
+		if err := c.redirectPolicy(req, via); err != nil {
+			return err
 		}
-		if sc != nil && !sc.InScope(req.URL.String()) {
-			return http.ErrUseLastResponse
-		}
-		if len(via) >= 10 {
-			return errors.New("stopped after 10 redirects")
-		}
-		return nil
+		return c.pace(req.Context())
 	}
+}
+
+// redirectPolicy decides whether a redirect is followed. It reads
+// followRedirects and scope at redirect time, so a scope attached later via
+// WithScope takes effect without rebuilding the client. An out-of-scope
+// redirect is not followed (the 3xx response is returned).
+func (c *Client) redirectPolicy(req *http.Request, via []*http.Request) error {
+	c.mu.Lock()
+	follow := c.followRedirects
+	sc := c.scope
+	c.mu.Unlock()
+
+	if !follow {
+		return http.ErrUseLastResponse
+	}
+	if sc != nil && !sc.InScope(req.URL.String()) {
+		return http.ErrUseLastResponse
+	}
+	if len(via) >= 10 {
+		return errors.New("stopped after 10 redirects")
+	}
+	return nil
 }
 
 // resolveProxy parses the configured proxy URL. It returns (nil, nil) when no
@@ -334,16 +345,12 @@ func (c *Client) PostJSON(ctx context.Context, url, jsonBody string) (*Response,
 
 // Do performs an HTTP request.
 func (c *Client) Do(ctx context.Context, req *Request) (*Response, error) {
-	if c.scope != nil && !c.scope.InScope(req.URL) {
-		return nil, fmt.Errorf("%w: %s", ErrOutOfScope, req.URL)
-	}
-	// Yield while the machine is overloaded (no-op unless loadguard.Start ran).
-	if err := loadguard.Wait(ctx); err != nil {
+	if err := c.Allow(ctx, req.URL); err != nil {
 		return nil, err
 	}
-	if err := c.throttle.wait(ctx); err != nil {
-		return nil, err
-	}
+	// From here on count only rate-limit waits inside the exchange (redirect
+	// hops, the retry), so Duration can leave them out.
+	ctx, waited := TrackWait(ctx)
 	c.ensureClient()
 	start := time.Now()
 
@@ -384,15 +391,7 @@ func (c *Client) Do(ctx context.Context, req *Request) (*Response, error) {
 		httpReq.Header.Set("Content-Type", req.ContentType)
 	}
 
-	// Set cookies. A live cookie source (a re-authenticating session) wins over
-	// the static cookie so a mid-scan re-auth is picked up without a rebuild.
-	cookie := c.cookies
-	if c.cookieSrc != nil {
-		if live := c.cookieSrc(); live != "" {
-			cookie = live
-		}
-	}
-	if cookie != "" {
+	if cookie := c.currentCookie(); cookie != "" {
 		httpReq.Header.Set("Cookie", cookie)
 	}
 
@@ -405,32 +404,39 @@ func (c *Client) Do(ctx context.Context, req *Request) (*Response, error) {
 		rawRequest = string(dump)
 	}
 
-	// Execute request with one retry on transient failures.
+	if err := checkHeaders(httpReq.Header); err != nil {
+		return nil, fmt.Errorf("request failed: %w", err)
+	}
+
+	// Execute the request, with one retry on transient failures when repeating
+	// it cannot change state twice.
 	httpResp, err := c.httpClient.Do(httpReq)
-	if err != nil || (httpResp != nil && httpResp.StatusCode >= 502 && httpResp.StatusCode <= 504) {
-		if httpResp != nil {
+	if (err != nil || isGatewayError(httpResp.StatusCode)) && isRepeatable(req.Method) && ctx.Err() == nil {
+		if err == nil {
 			httpResp.Body.Close()
 		}
 		atomic.AddInt32(&c.connErrors, 1)
 		if serr := sleepCtx(ctx, retryBackoff); serr != nil {
 			return nil, serr
 		}
-		httpReq2, cloneErr := http.NewRequestWithContext(ctx, httpReq.Method, httpReq.URL.String(), strings.NewReader(req.Body))
-		if cloneErr == nil {
-			for k, vals := range httpReq.Header {
-				for _, v := range vals {
-					httpReq2.Header.Add(k, v)
-				}
-			}
-			httpResp, err = c.httpClient.Do(httpReq2)
+		addWait(ctx, retryBackoff)
+		if perr := c.pace(ctx); perr != nil {
+			return nil, perr
 		}
-		if err != nil {
-			n := atomic.AddInt32(&c.connErrors, 1)
-			if n >= 20 {
-				fmt.Fprintf(os.Stderr, "[!] Target appears down — %d consecutive connection failures\n", n)
-			}
-			return nil, fmt.Errorf("request failed: %w", err)
+		again := httpReq.Clone(ctx)
+		if req.Body != "" {
+			again.Body = io.NopCloser(strings.NewReader(req.Body))
 		}
+		httpResp, err = c.httpClient.Do(again)
+	}
+	// A response next to an error means the host answered (too many redirects).
+	c.health.record(ctx, httpReq.URL.Host, err == nil || httpResp != nil)
+	if err != nil {
+		n := atomic.AddInt32(&c.connErrors, 1)
+		if n >= 20 {
+			fmt.Fprintf(os.Stderr, "[!] Target appears down — %d consecutive connection failures\n", n)
+		}
+		return nil, fmt.Errorf("request failed: %w", err)
 	}
 	defer httpResp.Body.Close()
 
@@ -449,7 +455,7 @@ func (c *Client) Do(ctx context.Context, req *Request) (*Response, error) {
 		ContentType:   httpResp.Header.Get("Content-Type"),
 		ContentLength: httpResp.ContentLength,
 		URL:           httpResp.Request.URL.String(),
-		Duration:      time.Since(start),
+		Duration:      time.Since(start) - waited(),
 		RawHeaders:    httpResp.Header.Clone(),
 	}
 
@@ -500,6 +506,21 @@ func (c *Client) Do(ctx context.Context, req *Request) (*Response, error) {
 	}
 
 	return response, nil
+}
+
+// isGatewayError reports a 502-504, which often passes on a second try.
+func isGatewayError(status int) bool {
+	return status >= 502 && status <= 504
+}
+
+// isRepeatable reports whether sending the request twice is safe. A POST that
+// timed out at the gateway may still have been processed.
+func isRepeatable(method string) bool {
+	switch strings.ToUpper(method) {
+	case "", http.MethodGet, http.MethodHead, http.MethodOptions, http.MethodTrace:
+		return true
+	}
+	return false
 }
 
 // buildRawResponse reconstructs the wire-format HTTP response — status line,

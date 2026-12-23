@@ -279,6 +279,9 @@ func attackerReflected(resp, baseline *internalhttp.Response, attacker string) b
 // the absolute-URI conflict probe because net/http normalizes
 // absolute-URI request lines before the wire, defeating the test.
 func rawHTTPRoundTrip(ctx context.Context, addr, requestLine string, headers map[string]string, timeout time.Duration) (string, error) {
+	if err := internalhttp.GuardRaw(ctx); err != nil {
+		return "", err
+	}
 	dialer := net.Dialer{Timeout: timeout}
 	conn, err := dialer.DialContext(ctx, "tcp", addr)
 	if err != nil {
@@ -300,7 +303,7 @@ func rawHTTPRoundTrip(ctx context.Context, addr, requestLine string, headers map
 	}
 	b.WriteString("\r\n")
 
-	if _, err := conn.Write([]byte(b.String())); err != nil {
+	if _, err := conn.Write([]byte(internalhttp.IdentifyRaw(ctx, b.String()))); err != nil {
 		return "", fmt.Errorf("write request: %w", err)
 	}
 

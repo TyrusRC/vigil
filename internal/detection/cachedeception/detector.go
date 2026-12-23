@@ -158,26 +158,7 @@ func hasAuthHeader(h map[string]string) bool {
 // authenticated body anyway. This is the smoking gun — the cache having
 // stored a private response under a public-looking key.
 func (d *Detector) unauthVerify(ctx context.Context, probeURL, authedBody string) (bool, string) {
-	snap := d.authedClient.Snapshot()
-	unauth := internalhttp.NewClient().
-		WithFollowRedirects(false).
-		WithUserAgent(snap.UserAgent).
-		WithInsecure(snap.Insecure)
-	if snap.ProxyURL != "" {
-		unauth.WithProxy(snap.ProxyURL)
-	}
-	// Mirror non-auth headers but strip auth-flavored ones.
-	headers := make(map[string]string, len(snap.Headers))
-	for k, v := range snap.Headers {
-		lk := strings.ToLower(k)
-		if lk == "authorization" || lk == "cookie" || strings.HasPrefix(lk, "x-csrf") || lk == "x-auth-token" {
-			continue
-		}
-		headers[k] = v
-	}
-	if len(headers) > 0 {
-		unauth.WithHeaders(headers)
-	}
+	unauth := d.authedClient.Anonymous().WithFollowRedirects(false)
 
 	resp, err := unauth.Get(ctx, probeURL)
 	if err != nil {

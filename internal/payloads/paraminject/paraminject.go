@@ -19,6 +19,9 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
+
+	vigilhttp "github.com/TyrusRC/vigil/internal/http"
 )
 
 // Fetch issues a single GET against target, caps the body at
@@ -41,6 +44,15 @@ func Fetch(ctx context.Context, client *http.Client, target string, maxBodyBytes
 	}
 	body, _ := io.ReadAll(io.LimitReader(resp.Body, maxBodyBytes))
 	return string(body), resp, nil
+}
+
+// FetchTimed is Fetch plus the time the exchange took, without the time the
+// request spent queued behind the scan's rate limit.
+func FetchTimed(ctx context.Context, client *http.Client, target string, maxBodyBytes int64) (string, *http.Response, time.Duration, error) {
+	ctx, waited := vigilhttp.TrackWait(ctx)
+	start := time.Now()
+	body, resp, err := Fetch(ctx, client, target, maxBodyBytes)
+	return body, resp, time.Since(start) - waited(), err
 }
 
 // InjectParam returns a copy of u with the named query parameter set
