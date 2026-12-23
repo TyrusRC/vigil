@@ -1,0 +1,31 @@
+# Changelog
+
+## Unreleased
+
+### Added
+- JSON report: `schema_version`, `engine`, `complete`, `stop_reason` and `targets[]` with the status, errors and untested parameters of each target.
+- Findings have a stable `fingerprint` and a machine-readable `class`.
+- `--safe` leaves out checks that store data, lock accounts, load the target or contact third parties, and all external tools.
+- `--no-redact` keeps credentials in reports.
+- `vigil version --json`.
+
+### Changed
+- `--json` always prints the report on stdout, also with `--output-dir`. Other output goes to stderr.
+- Credentials are masked in reports, the scan database, exported issues and AI triage. Report files are readable by their owner only (0600, new directories 0700).
+- Findings are merged within one origin only, and parameter findings only on the same path, so a scan of several hosts or pages can list more findings than before.
+- A CVE is reported only when the detected version is in its affected range. Entries without a comparable version were removed.
+- Every detector, start-up probe, verification request, native template and browser page now obeys the scope, rate limit, proxy, User-Agent and custom headers. Redirect hops and retries count towards the rate limit.
+- With a proxy, checks that need a raw socket are skipped, because they cannot use it.
+- An invalid `--proxy` or an unusable scanner configuration stops the scan. Before, the scan went on without the proxy.
+- POST, PUT, PATCH and DELETE requests are no longer repeated after a connection error or 502-504.
+- URL-level checks get up to 5 minutes per page when `--timeout` allows it (was 90 seconds).
+- `--resume` scans pages again that were cut short.
+
+### Removed
+- `DROP TABLE` payloads.
+
+### Fixed
+- A host that stops answering is reported as `target_unreachable`, not as clean.
+- The state crawl ran without the configured login, headers and User-Agent.
+- Header payloads that cannot be sent no longer count as connection failures.
+- The Docker image builds again (Go 1.26) and reports its version.

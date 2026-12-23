@@ -63,14 +63,14 @@ well.
 - **API overexposure detection** — compares list vs detail endpoint field counts; flags when a detail view returns >1.5× the fields of the list view with sensitive field names (userId, email, token, admin).
 - **Type confusion detection** — sends boolean, JSON, array, and negative values to integer-looking parameters; flags server 500 errors that indicate unhandled input type coercion.
 - **Supabase/Firebase key extraction** — discovers anon keys and project URLs in JS bundles; adds the REST API schema endpoint as a parameter for downstream RLS detection.
-- **Finding deduplication** — `MergeSameRoot()` collapses duplicate findings on different URLs with the same root cause into one finding with affected URLs, eliminating the 43× "Web Cache Deception" noise seen on large targets. When duplicates collide on the dedup key, the survivor is chosen by severity first (a Critical is never dropped for a higher-confidence Low), then confidence, then verified status.
+- **Finding deduplication** — `MergeSameRoot()` collapses duplicate findings with the same root cause on one origin into one finding with affected URLs, eliminating the 43× "Web Cache Deception" noise seen on large targets. When duplicates collide on the dedup key, the survivor is chosen by severity first (a Critical is never dropped for a higher-confidence Low), then confidence, then verified status.
 - **Burp-style evidence** — every finding carries the real wire-format HTTP exchange: the exact request (request line + all headers incl. `Cookie` + body) and the response (status line + all headers incl. multi-value `Set-Cookie` + body), captured from the actual traffic and shown side-by-side like Burp's proxy history. Header/cookie/CSP/exposure findings that run no payload are backfilled from the recorded baseline exchange for that URL rather than a synthetic stub.
 - **Null-byte path traversal** — probes `%2500.md` extension bypass on sensitive file paths (catches Juice Shop–style `.bak` file disclosure).
 - **Prometheus /metrics detection** — flags exposed Prometheus and Spring Boot actuator endpoints with internal service data.
 - **Cache-Control CSP stripping** — detects `no-cache="content-security-policy"` that strips CSP from Chromium's disk cache (CDN proxy bypass class).
 - **Admin path coverage** — WebLogic console, Tomcat Manager, JBoss admin, OSGi Felix, plus standard admin/debug paths.
 - **Sensitive file types** — detects .kdbx (KeePass), .key, .pem, .p12, .jks, SSH keys, and SQL backups in directory listings.
-- **Risk-gated payloads** — destructive SQL payloads (`DROP TABLE`, `xp_cmdshell`) require `--risk 3`
+- **No destructive SQL** — no payload drops tables. `--safe` also leaves out checks that store data, lock accounts, load the target or contact third parties
 - **Incremental results** — findings flush to disk after each scan phase, so early results survive if a later phase times out
 - **Web console, full API & MCP** — `vigil web` opens a multi-page console (dashboard, targets, scans, live triage, reports, compliance, settings) backed by an authenticated JSON API that exposes every feature; `vigil mcp` serves the same operations to AI agents over the Model Context Protocol. Live findings stream as they arrive (including from external tools — nikto, sqlmap, dalfox, nuclei), the detail pane renders References / OWASP Top 10 + API Top 10 / affected URLs / Burp-style request+response side-by-side, the compliance tab shows a per-control pass/fail table (not raw JSON), and a one-click **Rerun** button relaunches a scan with the saved config
 
@@ -206,7 +206,7 @@ docker run --rm vigil scan https://example.com
 
 ### Requirements
 
-- **Go 1.24+** to build from source.
+- **Go 1.26+** to build from source.
 - *(optional)* a Chromium-based browser for DOM-aware detectors and
   the postMessage probe — `go-rod` auto-downloads one on first use,
   or pass `--chrome-path` to use a system binary.
@@ -280,6 +280,7 @@ vigil scan --headless https://example.com
 | `--risk 1-3` | SQLMap-style risk | `1` |
 | `--templates DIR` | Nuclei-style template dir/file; **repeatable** — pass once per path to load the default store and custom templates together (e.g. `--templates ~/nuclei-templates --templates ~/custom-nuclei-templates`) | |
 | `--api-spec URL` | OpenAPI/Swagger JSON; runner exercises every endpoint | |
+| `--safe` | Leave out checks that store data, lock accounts, load the target or contact third parties, and all external tools. Wins over other flags. Payloads are still sent; use `--profile passive` for a read-only scan | off |
 | `--stored-xss` | Enable stored XSS detection (auto at `--level 3+`) | off |
 | `--submit-forms` | Submit discovered forms during crawl to find gated pages | off |
 | `--format LIST` | Output formats: `json`, `html`, `markdown`, `csv`, `sarif`, `junit`, `gitlab` (comma-separated) | `json` |
@@ -345,12 +346,29 @@ unauthenticated.
 
 | Flag | Description |
 |---|---|
-| `--json` | JSON to stdout (shorthand for `--format json`) |
+| `--json` | Print the JSON report on stdout and nothing else there; with `--output-dir` the files are written as well |
 | `--html` | HTML report to stdout (shorthand for `--format html`) |
 | `--format LIST` | Comma-separated: `json`, `html`, `markdown`, `csv`, `sarif`, `junit`, `gitlab` |
 | `--output-dir PATH` | Output directory for report files |
+| `--no-redact` | Keep cookies, tokens and passwords in reports (masked by default) |
 | `-v, --verbose` | Verbose progress on stderr |
 | `--verify` | Re-test each finding to confirm (reduces false positives) |
+
+### JSON report
+
+`vigil version --json` prints the version, commit and report `schema_version`.
+Fields a consumer should rely on:
+
+| Field | Meaning |
+|---|---|
+| `schema_version`, `engine.version`, `engine.commit` | Report format and the build that wrote it |
+| `complete` | `false` when some planned checks did not run or finish. A finding missing from an incomplete report may still exist |
+| `stop_reason` | `interrupted`, `target_unreachable`, `time_limit`, `error`, `parameter_limit` or `unknown` (a stored scan) |
+| `targets[]` | The same per target: `url`, `status` (`complete`, `incomplete`, `not_scanned`), `stop_reason`, `pages`, `errors`, `untested_parameters` |
+| `scan_result.findings[].fingerprint` | Same bug, same value on every run; `id` is random |
+| `scan_result.findings[].class` | Machine id of the finding type; `type` is display text |
+
+An incomplete scan still exits with code 0; read `complete`.
 
 ### Two-identity IDOR / BOLA
 
