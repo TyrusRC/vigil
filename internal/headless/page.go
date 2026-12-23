@@ -23,6 +23,7 @@ type CapturedRequest struct {
 type Page struct {
 	page            *rod.Page // nil-safe: methods short-circuit when zero-value (used by Pool tests that never launch)
 	navigateTimeout time.Duration
+	router          *rod.HijackRouter // set when the pool guards requests
 }
 
 // Navigate loads the URL, blocking until the load event or
@@ -244,6 +245,9 @@ func (p *Page) SetWindowName(ctx context.Context, value string) error {
 func (p *Page) close() {
 	if p == nil || p.page == nil {
 		return
+	}
+	if p.router != nil {
+		_ = p.router.Stop()
 	}
 	_ = p.page.Close()
 	p.page = nil
