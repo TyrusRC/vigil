@@ -67,6 +67,7 @@ type site struct {
 	reqs []seen
 	// onRequest, when set, is called with the number of requests so far.
 	onRequest func(n int)
+	home      string // replaces the front page when set
 }
 
 func (s *site) url(path string) string {
@@ -87,6 +88,10 @@ func newSite(t *testing.T, host, redirectTo string) *site {
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/" {
 			http.NotFound(w, r)
+			return
+		}
+		if s.home != "" {
+			fmt.Fprint(w, s.home)
 			return
 		}
 		fmt.Fprint(w, `<html><head><title>shop</title></head><body><a href="/item?id=1">item</a>
@@ -363,20 +368,30 @@ func TestHostGoesDown(t *testing.T) {
 	}
 }
 
-// TestSafe checks that --safe submits none of the page's forms.
+// TestSafe checks that --safe with a crawl changes nothing, loads nothing from
+// another host and does not trip over a logout form.
 func TestSafe(t *testing.T) {
 	if testing.Short() {
 		t.Skip("runs full scans")
 	}
+	out := newSite(t, hostOut, "/")
 	a := newSite(t, hostA, "/")
-	rep := parseReport(t, runVigil(t, common("--safe", a.url("/"))...))
+	a.home = `<html><head><link rel="icon" href="` + out.url("/icon.png") + `"><script src="` + out.url("/lib.js") + `"></script></head>
+<body><img src="` + out.url("/pixel.png") + `"><a href="/item?id=1">item</a>
+<form method="post" action="/logout"><input name="t"></form>
+<script>new WebSocket("` + strings.Replace(out.url("/ws"), "http", "ws", 1) + `")</script></body></html>`
+	res := runVigil(t, common("--safe", "--crawl", a.url("/"))...)
+	rep := parseReport(t, res)
 	if rep.Complete == nil || !*rep.Complete {
-		t.Errorf("complete=%v stop_reason=%q targets=%+v", rep.Complete, rep.StopReason, rep.Targets)
+		t.Errorf("stop_reason=%q targets=%+v", rep.StopReason, rep.Targets)
 	}
 	for _, r := range a.requests() {
-		if r.Method == "PUT" || r.Method == "DELETE" || r.Method == "PATCH" {
+		if r.Method == "PUT" || r.Method == "DELETE" || r.Method == "PATCH" || strings.HasPrefix(r.Path, "/logout") {
 			t.Errorf("--safe sent %s %s", r.Method, r.Path)
 		}
+	}
+	for _, r := range out.requests() {
+		t.Errorf("request to another host: %s %s (UA %q)", r.Method, r.Path, r.Header.Get("User-Agent"))
 	}
 }
 

@@ -50,6 +50,7 @@ func applySafe(cfg *scanner.InternalScanConfig, w io.Writer) {
 			v.FieldByName(f).SetBool(false)
 		}
 	}
+	cfg.Safe = true
 	cfg.ExcludeTemplateTags = append(cfg.ExcludeTemplateTags, unsafeTemplateTags...)
 	// The spec runner calls documented write operations and tries PUT, PATCH and
 	// DELETE where they are not documented.

@@ -53,6 +53,9 @@ type TemplateScanConfig struct {
 	// scope, rate limit, proxy and live session, and the fields below are unused.
 	Client *http.Client
 
+	// NoWhois skips WHOIS queries, which go to third-party servers.
+	NoWhois bool
+
 	// Headers, Cookies, UserAgent are applied to every HTTP request the
 	// template engine issues — same as for the rest of the scanner — so
 	// authenticated scans and Burp-Suite proxying behave consistently
@@ -103,6 +106,7 @@ func NewTemplateScanner(config *TemplateScanConfig) (*TemplateScanner, error) {
 		Variables:        config.Variables,
 		ProxyURL:         config.ProxyURL,
 		Client:           config.Client,
+		NoWhois:          config.NoWhois,
 		Headers:          config.Headers,
 		Cookies:          config.Cookies,
 		UserAgent:        config.UserAgent,

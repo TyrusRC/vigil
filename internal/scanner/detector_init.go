@@ -294,8 +294,8 @@ func (s *InternalScanner) initDiscovery(httpClient *http.Client) {
 }
 
 // initHeadless brings up a shared headless-browser pool whenever any
-// DOM-aware detector is enabled. Failures are logged (when verbose) and
-// the relevant detectors stay nil; the runner skips them at launch time.
+// DOM-aware detector is enabled. On failure the relevant detectors stay nil,
+// the runner skips them, and Scan reports the page as incomplete.
 func (s *InternalScanner) initHeadless(config *InternalScanConfig) {
 	maxBrowsers := config.HeadlessMaxBrowsers
 	if maxBrowsers <= 0 {
@@ -309,6 +309,10 @@ func (s *InternalScanner) initHeadless(config *InternalScanConfig) {
 		ProxyURL:        config.ProxyURL,
 		Insecure:        config.Insecure,
 		Guard:           s.guardBrowserRequest,
+		NoDownload:      config.Safe,
+	}
+	if config.Safe {
+		poolConfig.OnlyHosts = config.Scope.Hosts()
 	}
 	pool, poolErr := headless.NewPool(poolConfig)
 	if poolErr != nil {
@@ -331,10 +335,11 @@ func (s *InternalScanner) initHeadless(config *InternalScanConfig) {
 // stays logged out: it cannot tell which host a credential is meant for.
 //
 // Scripts, styles, images and fonts load from other hosts too, or pages built
-// from a CDN would not run; pages and API calls outside the scope do not.
+// from a CDN would not run; pages and API calls outside the scope do not. An
+// excluded path (logout) is never loaded, and with Safe nothing out of scope is.
 func (s *InternalScanner) guardBrowserRequest(ctx context.Context, rawURL string, asset bool) (map[string]string, error) {
 	err := s.client.Allow(ctx, rawURL)
-	if errors.Is(err, http.ErrOutOfScope) && asset {
+	if errors.Is(err, http.ErrOutOfScope) && asset && !s.config.Safe && !s.config.Scope.Excluded(rawURL) {
 		return nil, nil
 	}
 	if err != nil {

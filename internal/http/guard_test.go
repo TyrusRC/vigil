@@ -195,7 +195,7 @@ func TestIdentifyRaw(t *testing.T) {
 	}
 	c := NewClient().WithUserAgent("ua/1").WithCookies("sid=1").WithHeaders(map[string]string{"X-Id": "me", "Authorization": "Bearer x"})
 	want := "POST / HTTP/1.1\r\nHost: a\r\nX-Id: me\r\nUser-Agent: ua/1\r\nContent-Length: 30\r\n\r\n" + smuggled
-	if got := IdentifyRaw(WithRawGuard(context.Background(), c, "http://a/"), req); got != want {
+	if got := IdentifyRaw(WithRawGuard(context.Background(), c, "http://a/", nil), req); got != want {
 		t.Errorf("got %q", got)
 	}
 }
@@ -206,14 +206,15 @@ func TestGuardRaw(t *testing.T) {
 	if err := GuardRaw(context.Background()); err != nil {
 		t.Errorf("no guard attached: %v", err)
 	}
-	if err := GuardRaw(WithRawGuard(context.Background(), c, "https://in.example/")); err != nil {
+	if err := GuardRaw(WithRawGuard(context.Background(), c, "https://in.example/", nil)); err != nil {
 		t.Errorf("in scope: %v", err)
 	}
-	if err := GuardRaw(WithRawGuard(context.Background(), c, "https://out.example/")); !errors.Is(err, ErrOutOfScope) {
+	if err := GuardRaw(WithRawGuard(context.Background(), c, "https://out.example/", nil)); !errors.Is(err, ErrOutOfScope) {
 		t.Errorf("out of scope: %v", err)
 	}
 	c.WithProxy("http://127.0.0.1:8080")
-	if err := GuardRaw(WithRawGuard(context.Background(), c, "https://in.example/")); !errors.Is(err, ErrRawViaProxy) {
-		t.Errorf("with a proxy: %v", err)
+	skipped := 0
+	if err := GuardRaw(WithRawGuard(context.Background(), c, "https://in.example/", func() { skipped++ })); !errors.Is(err, ErrRawViaProxy) || skipped != 1 {
+		t.Errorf("with a proxy: %v, reported %d times", err, skipped)
 	}
 }

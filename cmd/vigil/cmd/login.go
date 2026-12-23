@@ -53,6 +53,7 @@ func performHeadlessLogin(ctx context.Context) (string, error) {
 		Headless:        true,
 		ProxyURL:        proxy,
 		Insecure:        insecure,
+		NoDownload:      safeMode,
 	})
 	if err != nil {
 		return "", fmt.Errorf("headless login needs a browser: %w", err)

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/TyrusRC/vigil/internal/core"
@@ -124,6 +125,9 @@ func expandWithCrawl(ctx context.Context, s *InternalScanner, seeds []*core.Targ
 		}
 	}
 
+	// A crawl also returns links and form actions it did not request, such as a
+	// logout form. They are not pages to scan.
+	discovered = slices.DeleteFunc(discovered, func(u string) bool { return !s.config.Scope.InScope(u) })
 	if len(discovered) == 0 {
 		return seeds
 	}

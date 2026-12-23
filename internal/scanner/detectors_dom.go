@@ -18,6 +18,9 @@ func (s *InternalScanner) acquireDOMRunner(ctx context.Context) (domdetect.Runne
 	}
 	page, err := s.headlessPool.Acquire(ctx)
 	if err != nil || page == nil {
+		if ctx.Err() == nil { // a time limit is reported by the caller
+			s.shortfall.add(StopError, "a browser check did not run: %v", err)
+		}
 		return nil, nil
 	}
 	return page, func() { s.headlessPool.Release(page) }

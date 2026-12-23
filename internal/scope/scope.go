@@ -102,19 +102,9 @@ func (s *Scope) InScope(rawURL string) bool {
 		return false
 	}
 
-	path := u.EscapedPath()
-	if path == "" {
-		path = "/"
-	}
-	pq := path
-	if u.RawQuery != "" {
-		pq = path + "?" + u.RawQuery
-	}
-
-	for _, re := range s.exclude {
-		if re.MatchString(pq) {
-			return false
-		}
+	pq := pathAndQuery(u)
+	if s.excluded(pq) {
+		return false
 	}
 	if len(s.include) > 0 {
 		for _, re := range s.include {
@@ -125,6 +115,55 @@ func (s *Scope) InScope(rawURL string) bool {
 		return false
 	}
 	return true
+}
+
+// Excluded reports whether an exclude rule forbids rawURL, on whatever host. A
+// URL that does not parse counts as excluded.
+func (s *Scope) Excluded(rawURL string) bool {
+	if s == nil {
+		return false
+	}
+	u, err := url.Parse(rawURL)
+	if err != nil {
+		return true
+	}
+	return s.excluded(pathAndQuery(u))
+}
+
+func (s *Scope) excluded(pathQuery string) bool {
+	for _, re := range s.exclude {
+		if re.MatchString(pathQuery) {
+			return true
+		}
+	}
+	return false
+}
+
+func pathAndQuery(u *url.URL) string {
+	path := u.EscapedPath()
+	if path == "" {
+		path = "/"
+	}
+	if u.RawQuery != "" {
+		path += "?" + u.RawQuery
+	}
+	return path
+}
+
+// Hosts returns the host allowlist as it was given; empty means any host.
+func (s *Scope) Hosts() []string {
+	if s == nil {
+		return nil
+	}
+	var out []string
+	for _, h := range s.hosts {
+		if h.wildcard {
+			out = append(out, "*"+h.value, strings.TrimPrefix(h.value, "."))
+		} else {
+			out = append(out, h.value)
+		}
+	}
+	return out
 }
 
 func (s *Scope) hostAllowed(host string) bool {

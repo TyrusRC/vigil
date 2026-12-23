@@ -55,6 +55,9 @@ type Config struct {
 	// client built from the fields below.
 	Client *http.Client
 
+	// NoWhois skips WHOIS queries, which go to third-party servers.
+	NoWhois bool
+
 	// Headers, Cookies, UserAgent apply to every template HTTP request,
 	// matching the behavior of the native detectors so Burp-Suite
 	// proxying and authenticated scans work consistently.
@@ -298,6 +301,9 @@ func (e *Executor) executeProtocols(ctx context.Context, tmpl *templates.Templat
 
 	// Execute WHOIS queries
 	for i := range tmpl.Whois {
+		if e.config.NoWhois {
+			break
+		}
 		whoisResult, err := e.whoisExecutor.Execute(ctx, targetURL, &tmpl.Whois[i])
 		if err != nil && e.config.Verbose {
 			fmt.Fprintf(os.Stderr, "[!] WHOIS execution error: %v\n", err)

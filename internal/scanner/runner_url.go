@@ -49,7 +49,7 @@ func (s *InternalScanner) launchIfTimed(ctx context.Context, wg *sync.WaitGroup,
 // semantics are identical to the previous monolithic body.
 func (s *InternalScanner) runURLLevelTests(ctx context.Context, wg *sync.WaitGroup, findingsChan chan<- *core.Finding, targetURL string, scanCfg *Config) {
 	// Detectors that write to raw sockets take their limits from the context.
-	ctx = http.WithRawGuard(ctx, s.client, targetURL)
+	ctx = http.WithRawGuard(ctx, s.client, targetURL, s.rawProbeSkipped)
 	s.launchURLClassic(ctx, wg, findingsChan, targetURL)
 	s.launchURLAccess(ctx, wg, findingsChan, targetURL)
 	s.launchURLNetwork(ctx, wg, findingsChan, targetURL)

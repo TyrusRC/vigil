@@ -233,6 +233,10 @@ type InternalScanConfig struct {
 	ProxyURL string
 	Insecure bool
 
+	// Safe keeps traffic from third parties: the browser loads nothing outside
+	// the scope and is never downloaded, and templates send no WHOIS queries.
+	Safe bool
+
 	// ExcludeTemplateTags leaves out templates with any of these tags.
 	ExcludeTemplateTags []string
 

@@ -12,8 +12,10 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
+	"strings"
 	"sync"
 	"time"
 
@@ -33,6 +35,12 @@ type PoolConfig struct {
 	Headless        bool          // Run in headless mode (default true)
 	ProxyURL        string        // Optional proxy URL
 	Insecure        bool          // Accept invalid TLS certificates
+	NoDownload      bool          // Fail when no browser is installed instead of downloading one
+
+	// OnlyHosts, when not empty, are the only hosts the browser can connect to
+	// ("*.example.com" allowed). It also covers what Guard cannot see:
+	// WebSockets, favicons and the browser's own requests.
+	OnlyHosts []string
 
 	// Guard, when set, decides about every request a page makes, each redirect
 	// hop included. It returns headers to add, or an error to block the request.
@@ -133,12 +141,32 @@ func NewPool(config PoolConfig) (*Pool, error) {
 		l = l.Bin(config.ExecPath)
 	} else if found := findChrome(); found != "" {
 		l = l.Bin(found)
+	} else if config.NoDownload {
+		cached := launcher.NewBrowser() // an earlier download is fine
+		if cached.Validate() != nil {
+			return nil, ErrBrowserUnavailable
+		}
+		l = l.Bin(cached.BinPath())
 	}
 	// (else: launcher auto-downloads Chromium under ~/.cache/rod)
 
 	if config.ProxyURL != "" {
 		// Chrome sends loopback traffic around a proxy unless told otherwise.
 		l = l.Proxy(config.ProxyURL).Set("proxy-bypass-list", "<-loopback>")
+	}
+	if len(config.OnlyHosts) > 0 {
+		rules := "MAP * ~NOTFOUND"
+		hosts := config.OnlyHosts
+		if u, err := url.Parse(config.ProxyURL); err == nil && u.Hostname() != "" {
+			hosts = append([]string{u.Hostname()}, hosts...)
+		}
+		for _, h := range hosts {
+			if strings.Contains(h, ":") {
+				h = "[" + h + "]" // IPv6
+			}
+			rules += ", EXCLUDE " + h
+		}
+		l = l.Set("host-resolver-rules", rules)
 	}
 	if config.Insecure {
 		l = l.Set("ignore-certificate-errors")

@@ -38,6 +38,10 @@ func (s *InternalScanner) Scan(ctx context.Context, target *core.Target, scanCon
 		return result, nil
 	}
 
+	if s.config.needsHeadless() && s.headlessPool == nil {
+		missed.add(StopError, "browser checks (DOM XSS, postMessage and similar) not run: no usable Chrome or Chromium")
+	}
+
 	fmt.Fprintf(os.Stderr, "[*] Internal scanner starting for: %s\n", targetURL)
 
 	// Start OOB initialization in background immediately (non-blocking)
@@ -371,8 +375,10 @@ func (s *InternalScanner) Scan(ctx context.Context, target *core.Target, scanCon
 	// partialDir is where we flush intermediate results so early-phase
 	// findings survive if a later phase hangs or the process is killed.
 	partialDir := ""
+	var redactPartial func(core.Findings)
 	if scanConfig != nil && scanConfig.OutputDir != "" {
 		partialDir = scanConfig.OutputDir
+		redactPartial = scanConfig.Redact
 	}
 
 	// Phase 0: GraphQL introspection + injection. Runs FIRST because GraphQL
@@ -407,7 +413,7 @@ func (s *InternalScanner) Scan(ctx context.Context, target *core.Target, scanCon
 			}
 			gqlAdvCancel()
 		}
-		flushPartialFindings(&findingsMu, &collectedFindings, partialDir)
+		flushPartialFindings(&findingsMu, &collectedFindings, partialDir, redactPartial)
 	}
 
 	// Phase 1: parameter-injection tests in 3 tiers by priority.
@@ -451,13 +457,13 @@ func (s *InternalScanner) Scan(ctx context.Context, target *core.Target, scanCon
 			fmt.Fprintf(os.Stderr, "[*] Phase 1a: body params — priority detectors (%d)...\n", len(tier1))
 			s.runParameterTests(paramCtx, &wg, findingsChan, tier1, targetURL, method, scanClient, prog, priorityFilter)
 			wg.Wait()
-			flushPartialFindings(&findingsMu, &collectedFindings, partialDir)
+			flushPartialFindings(&findingsMu, &collectedFindings, partialDir, redactPartial)
 		}
 		if len(tier2) > 0 {
 			fmt.Fprintf(os.Stderr, "[*] Phase 1b: query/path/cookie — top 5 detectors (%d)...\n", len(tier2))
 			s.runParameterTests(paramCtx, &wg, findingsChan, tier2, targetURL, method, scanClient, prog, priorityFilter)
 			wg.Wait()
-			flushPartialFindings(&findingsMu, &collectedFindings, partialDir)
+			flushPartialFindings(&findingsMu, &collectedFindings, partialDir, redactPartial)
 		}
 		if len(tier3) > 0 {
 			fmt.Fprintf(os.Stderr, "[*] Phase 1c: headers/noise — sqli+cmdi only (%d)...\n", len(tier3))
@@ -471,7 +477,7 @@ func (s *InternalScanner) Scan(ctx context.Context, target *core.Target, scanCon
 			fmt.Fprintf(os.Stderr, "[*] Phase 1d: body params — remaining detectors (%d)...\n", len(tier1))
 			s.runParameterTests(paramCtx, &wg, findingsChan, tier1, targetURL, method, scanClient, nil, exceptDetectors(priorityDetectors))
 			wg.Wait()
-			flushPartialFindings(&findingsMu, &collectedFindings, partialDir)
+			flushPartialFindings(&findingsMu, &collectedFindings, partialDir, redactPartial)
 		}
 		if paramCtx.Err() != nil {
 			missed.add(StopTimeLimit, "parameter tests hit their time limit")
@@ -480,7 +486,7 @@ func (s *InternalScanner) Scan(ctx context.Context, target *core.Target, scanCon
 			}
 		}
 	}
-	flushPartialFindings(&findingsMu, &collectedFindings, partialDir)
+	flushPartialFindings(&findingsMu, &collectedFindings, partialDir, redactPartial)
 
 	// (GraphQL probe already ran in Phase 0 above.)
 
@@ -496,7 +502,7 @@ func (s *InternalScanner) Scan(ctx context.Context, target *core.Target, scanCon
 			missed.add(StopTimeLimit, "URL-level checks hit their time limit")
 		}
 		urlCancel()
-		flushPartialFindings(&findingsMu, &collectedFindings, partialDir)
+		flushPartialFindings(&findingsMu, &collectedFindings, partialDir, redactPartial)
 	}
 
 	// Phase 1.6: Template scanning (runs after URL-level to avoid WAF
@@ -510,7 +516,7 @@ func (s *InternalScanner) Scan(ctx context.Context, target *core.Target, scanCon
 		}
 		s.runTemplateTests(scanCtx, &wg, findingsChan, target, proxyURL, scanConfig)
 		wg.Wait()
-		flushPartialFindings(&findingsMu, &collectedFindings, partialDir)
+		flushPartialFindings(&findingsMu, &collectedFindings, partialDir, redactPartial)
 	}
 
 	// Phase 1.8: Stored XSS (inject→crawl→match→confirm). Runs after injection
@@ -530,7 +536,7 @@ func (s *InternalScanner) Scan(ctx context.Context, target *core.Target, scanCon
 			}
 		}()
 		wg.Wait()
-		flushPartialFindings(&findingsMu, &collectedFindings, partialDir)
+		flushPartialFindings(&findingsMu, &collectedFindings, partialDir, redactPartial)
 	}
 
 	// Phase 2: OOB detection (after SQLi/XSS, wait for OOB client with timeout)

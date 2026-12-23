@@ -41,6 +41,11 @@ func (s *InternalScanner) launch(wg *sync.WaitGroup, fn func()) {
 	}()
 }
 
+// rawProbeSkipped records that a raw-socket check did not run because of the proxy.
+func (s *InternalScanner) rawProbeSkipped() {
+	s.shortfall.add(StopError, "raw-socket checks (TLS, smuggling and similar) not run: they cannot go through the proxy")
+}
+
 // runTemplateTests executes nuclei-compatible templates against a target.
 // proxyURL, when non-empty, routes all template traffic through the given proxy.
 // scanCfg, when non-nil, also forwards Headers/Cookies/UserAgent so template
@@ -59,6 +64,7 @@ func (s *InternalScanner) runTemplateTests(ctx context.Context, wg *sync.WaitGro
 		tsCfg.Verbose = s.config.Verbose
 		tsCfg.ProxyURL = proxyURL
 		tsCfg.Client = s.client
+		tsCfg.NoWhois = s.config.Safe
 		tsCfg.ExcludeTags = s.config.ExcludeTemplateTags
 		if scanCfg != nil {
 			tsCfg.Headers = scanCfg.Headers
@@ -95,7 +101,7 @@ func (s *InternalScanner) runTemplateTests(ctx context.Context, wg *sync.WaitGro
 			return
 		}
 
-		tsResult, err := ts.ScanWithLoad(http.WithRawGuard(ctx, s.client, target.BaseURL()), target)
+		tsResult, err := ts.ScanWithLoad(http.WithRawGuard(ctx, s.client, target.BaseURL(), s.rawProbeSkipped), target)
 		if err != nil {
 			s.shortfall.add(StopError, "templates: %v", err)
 			if s.config.Verbose {

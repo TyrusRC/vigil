@@ -285,13 +285,17 @@ var ErrRawViaProxy = errors.New("raw-socket probe skipped: it cannot go through 
 // WithRawGuard returns a context under which GuardRaw applies c's scope, rate
 // limit and proxy rule to raw connections for rawURL. It lets detectors that
 // hand-write bytes on a socket share the scan's limits without holding a Client.
-func WithRawGuard(ctx context.Context, c *Client, rawURL string) context.Context {
-	return context.WithValue(ctx, rawGuardKey{}, rawGuard{c, rawURL})
+//
+// onProxySkip, when not nil, is called for each probe that did not run because
+// of the proxy, so the scan can report it as missing.
+func WithRawGuard(ctx context.Context, c *Client, rawURL string, onProxySkip func()) context.Context {
+	return context.WithValue(ctx, rawGuardKey{}, rawGuard{c, rawURL, onProxySkip})
 }
 
 type rawGuard struct {
-	client *Client
-	rawURL string
+	client      *Client
+	rawURL      string
+	onProxySkip func()
 }
 
 // GuardRaw must be called before every raw dial to a target. It returns nil
@@ -302,6 +306,9 @@ func GuardRaw(ctx context.Context) error {
 		return nil
 	}
 	if guard.client.proxyURL != "" {
+		if guard.onProxySkip != nil {
+			guard.onProxySkip()
+		}
 		return ErrRawViaProxy
 	}
 	return guard.client.Allow(ctx, guard.rawURL)
