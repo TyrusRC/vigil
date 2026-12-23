@@ -96,8 +96,8 @@ func (s *InternalScanner) CrawlURLs(ctx context.Context, seedURL string) ([]stri
 // expandWithCrawl crawls each seed (when SPA crawling is enabled) and returns
 // the seed targets plus any newly discovered same-origin URLs. When crawling
 // is disabled or unavailable it returns the seeds unchanged. Crawl errors are
-// reported on errorsChan and do not abort the scan.
-func expandWithCrawl(ctx context.Context, s *InternalScanner, seeds []*core.Target, verbose bool, errorsChan chan<- string) []*core.Target {
+// passed to onError and do not abort the scan.
+func expandWithCrawl(ctx context.Context, s *InternalScanner, seeds []*core.Target, verbose bool, onError func(seed string, err error)) []*core.Target {
 	if s == nil || s.config == nil {
 		return seeds
 	}
@@ -108,7 +108,7 @@ func expandWithCrawl(ctx context.Context, s *InternalScanner, seeds []*core.Targ
 		for _, seed := range seeds {
 			urls, err := s.CrawlURLs(ctx, seed.URL())
 			if err != nil {
-				errorsChan <- fmt.Sprintf("spa-crawler: %v", err)
+				onError(seed.URL(), err)
 				continue
 			}
 			discovered = append(discovered, urls...)

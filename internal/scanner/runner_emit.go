@@ -8,6 +8,7 @@ import (
 
 	"github.com/TyrusRC/vigil/internal/core"
 	"github.com/TyrusRC/vigil/internal/decision"
+	"github.com/TyrusRC/vigil/internal/http"
 )
 
 // emit forwards findings from a detector goroutine to the shared channel.
@@ -33,6 +34,7 @@ func (s *InternalScanner) launch(wg *sync.WaitGroup, fn func()) {
 		defer func() {
 			if r := recover(); r != nil {
 				fmt.Fprintf(os.Stderr, "[!] detector panic: %v\n", r)
+				s.shortfall.add(StopError, "a detector crashed: %v", r)
 			}
 		}()
 		fn()
@@ -56,6 +58,8 @@ func (s *InternalScanner) runTemplateTests(ctx context.Context, wg *sync.WaitGro
 		tsCfg := DefaultTemplateScanConfig()
 		tsCfg.Verbose = s.config.Verbose
 		tsCfg.ProxyURL = proxyURL
+		tsCfg.Client = s.client
+		tsCfg.ExcludeTags = s.config.ExcludeTemplateTags
 		if scanCfg != nil {
 			tsCfg.Headers = scanCfg.Headers
 			tsCfg.Cookies = scanCfg.Cookies
@@ -84,14 +88,16 @@ func (s *InternalScanner) runTemplateTests(ctx context.Context, wg *sync.WaitGro
 
 		ts, err := NewTemplateScanner(tsCfg)
 		if err != nil {
+			s.shortfall.add(StopError, "templates: %v", err)
 			if s.config.Verbose {
 				fmt.Fprintf(os.Stderr, "[!] Template scanner creation failed: %v\n", err)
 			}
 			return
 		}
 
-		tsResult, err := ts.ScanWithLoad(ctx, target)
+		tsResult, err := ts.ScanWithLoad(http.WithRawGuard(ctx, s.client, target.BaseURL()), target)
 		if err != nil {
+			s.shortfall.add(StopError, "templates: %v", err)
 			if s.config.Verbose {
 				fmt.Fprintf(os.Stderr, "[!] Template scan error: %v\n", err)
 			}

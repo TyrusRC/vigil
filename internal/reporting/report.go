@@ -12,30 +12,64 @@ import (
 	"github.com/TyrusRC/vigil/internal/scoring"
 )
 
+// SchemaVersion is the version of the JSON report. Fields are only added within
+// a major version; a removed field or a changed meaning raises the major.
+const SchemaVersion = "1.1"
+
 const (
-	reportVersion = "1.0.0"
+	reportVersion = "1.0.0" // kept for consumers that match on it; see SchemaVersion
 	toolName      = "vigil"
 )
 
 // Report represents a scan report.
 type Report struct {
-	Version     string              `json:"version"`
-	Tool        string              `json:"tool"`
-	GeneratedAt time.Time           `json:"generated_at"`
-	ScanResult  *scanner.ScanResult `json:"scan_result"`
-	Summary     scanner.ScanSummary `json:"summary"`
+	Version       string    `json:"version"`
+	Tool          string    `json:"tool"`
+	SchemaVersion string    `json:"schema_version"`
+	Engine        Engine    `json:"engine"`
+	GeneratedAt   time.Time `json:"generated_at"`
+
+	// Complete is false when some planned checks did not run or finish, and
+	// StopReason then says why. A finding missing from an incomplete report may
+	// still exist; Targets says which targets were fully tested.
+	Complete   bool                   `json:"complete"`
+	StopReason string                 `json:"stop_reason,omitempty"`
+	Targets    []scanner.TargetStatus `json:"targets"`
+
+	ScanResult *scanner.ScanResult `json:"scan_result"`
+	Summary    scanner.ScanSummary `json:"summary"`
 }
+
+// Engine identifies the build that produced a report.
+type Engine struct {
+	Name    string `json:"name"`
+	Version string `json:"version"`
+	Commit  string `json:"commit"`
+}
+
+// Build is the running build; the vigil command sets it at start.
+var Build = Engine{Name: toolName, Version: "dev", Commit: "none"}
 
 // NewReport creates a new report from scan results. It enriches findings with
 // default CVSS scores before computing the summary.
 func NewReport(result *scanner.ScanResult) *Report {
 	scoring.EnrichFor(result.Findings, result.Authenticated)
+	for _, f := range result.Findings {
+		if f != nil {
+			f.AssignIdentity()
+		}
+	}
 	return &Report{
-		Version:     reportVersion,
-		Tool:        toolName,
-		GeneratedAt: time.Now(),
-		ScanResult:  result,
-		Summary:     result.Summary(),
+		Version:       reportVersion,
+		Tool:          toolName,
+		SchemaVersion: SchemaVersion,
+		Engine:        Build,
+		Complete:      result.Complete,
+		StopReason:    result.StopReason,
+		Targets:       result.TargetStatus,
+		GeneratedAt:   time.Now(),
+		ScanResult:    result,
+		Summary:       result.Summary(),
 	}
 }
 

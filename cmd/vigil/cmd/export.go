@@ -3,6 +3,7 @@ package cmd
 import (
 	"context"
 	"fmt"
+	"io"
 	"os"
 
 	"github.com/TyrusRC/vigil/internal/core"
@@ -13,7 +14,7 @@ import (
 // read from the environment only (never flags/argv). With --export-dry-run, or
 // when no tracker is configured, it previews instead of sending. It is a no-op
 // when no tracker flag is set.
-func runExport(ctx context.Context, findings core.Findings) error {
+func runExport(ctx context.Context, findings core.Findings, w io.Writer) error {
 	if githubRepo == "" && jiraURL == "" {
 		return nil
 	}
@@ -29,7 +30,7 @@ func runExport(ctx context.Context, findings core.Findings) error {
 	}
 
 	if exportDryRun {
-		previewIssues(issues)
+		previewIssues(issues, w)
 		return nil
 	}
 
@@ -75,9 +76,9 @@ func configuredExporters() []issueExporter {
 }
 
 // previewIssues prints what would be filed without sending anything.
-func previewIssues(issues []integrations.Issue) {
+func previewIssues(issues []integrations.Issue, w io.Writer) {
 	fmt.Fprintf(os.Stderr, "[*] Dry run: %d issue(s) would be filed\n\n", len(issues))
 	for _, iss := range issues {
-		fmt.Printf("== %s ==\nlabels: %v\n\n%s\n\n", iss.Title, iss.Labels, iss.Body)
+		fmt.Fprintf(w, "== %s ==\nlabels: %v\n\n%s\n\n", iss.Title, iss.Labels, iss.Body)
 	}
 }

@@ -65,6 +65,8 @@ func (s *Store) importCompleted(h HistoricalScan) {
 		StartTime: h.StartedAt,
 		EndTime:   h.FinishedAt,
 		Duration:  h.FinishedAt.Sub(h.StartedAt),
+		// The database does not record whether every check ran.
+		StopReason: scanner.StopUnknown,
 	}
 	summary := result.Summary()
 	s.jobs[h.ID] = &ScanJob{

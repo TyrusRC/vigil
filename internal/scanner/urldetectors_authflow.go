@@ -329,11 +329,8 @@ func (s *InternalScanner) testDefaultCreds(ctx context.Context) []*core.Finding 
 	if c.Verbose {
 		fmt.Fprintf(os.Stderr, "[*] Testing default credentials on '%s'...\n", c.LoginURL)
 	}
-	snap := s.client.Snapshot()
 	finding, err := defaultcreds.Detect(ctx, c.LoginURL, defaultcreds.Options{
-		ProxyURL: snap.ProxyURL,
-		Insecure: snap.Insecure,
-		Timeout:  c.RequestTimeout,
+		NewClient: s.client.AnonymousStdClient,
 	})
 	if err != nil || finding == nil {
 		return nil

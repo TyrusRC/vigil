@@ -22,8 +22,10 @@ import (
 	"github.com/TyrusRC/vigil/internal/detection/cloud"
 	"github.com/TyrusRC/vigil/internal/detection/cmdi"
 	"github.com/TyrusRC/vigil/internal/detection/contenttype"
+	"github.com/TyrusRC/vigil/internal/detection/cookietoss"
 	"github.com/TyrusRC/vigil/internal/detection/cors"
 	"github.com/TyrusRC/vigil/internal/detection/crlf"
+	"github.com/TyrusRC/vigil/internal/detection/cspaudit"
 	"github.com/TyrusRC/vigil/internal/detection/cspt"
 	"github.com/TyrusRC/vigil/internal/detection/csrf"
 	"github.com/TyrusRC/vigil/internal/detection/cssinj"
@@ -50,6 +52,7 @@ import (
 	"github.com/TyrusRC/vigil/internal/detection/http2desync"
 	"github.com/TyrusRC/vigil/internal/detection/http2race"
 	"github.com/TyrusRC/vigil/internal/detection/idor"
+	"github.com/TyrusRC/vigil/internal/detection/iistilde"
 	"github.com/TyrusRC/vigil/internal/detection/injection"
 	"github.com/TyrusRC/vigil/internal/detection/jkuabuse"
 	"github.com/TyrusRC/vigil/internal/detection/jndi"
@@ -79,30 +82,12 @@ import (
 	"github.com/TyrusRC/vigil/internal/detection/redos"
 	"github.com/TyrusRC/vigil/internal/detection/rfi"
 	"github.com/TyrusRC/vigil/internal/detection/samesitelax"
-	"github.com/TyrusRC/vigil/internal/detection/cookietoss"
-	"github.com/TyrusRC/vigil/internal/detection/cspaudit"
-	"github.com/TyrusRC/vigil/internal/detection/iistilde"
 	"github.com/TyrusRC/vigil/internal/detection/webhooksig"
 
 	"github.com/TyrusRC/vigil/internal/detection/apioverexpose"
-	"github.com/TyrusRC/vigil/internal/detection/openapiexpose"
-	"github.com/TyrusRC/vigil/internal/detection/typeconfuse"
 	"github.com/TyrusRC/vigil/internal/detection/longpwd"
+	"github.com/TyrusRC/vigil/internal/detection/openapiexpose"
 	"github.com/TyrusRC/vigil/internal/detection/samesitescript"
-	"github.com/TyrusRC/vigil/internal/detection/wafdetect"
-	"github.com/TyrusRC/vigil/internal/detection/xfs"
-	"github.com/TyrusRC/vigil/internal/payloads/arginject"
-	"github.com/TyrusRC/vigil/internal/payloads/esi"
-	"github.com/TyrusRC/vigil/internal/payloads/fileops"
-	"github.com/TyrusRC/vigil/internal/payloads/http3desync"
-	"github.com/TyrusRC/vigil/internal/payloads/javareflect"
-	"github.com/TyrusRC/vigil/internal/payloads/nodejsinject"
-	"github.com/TyrusRC/vigil/internal/payloads/paraminject"
-	"github.com/TyrusRC/vigil/internal/payloads/phpinject"
-	"github.com/TyrusRC/vigil/internal/payloads/rscinject"
-	"github.com/TyrusRC/vigil/internal/payloads/solrinject"
-	"github.com/TyrusRC/vigil/internal/payloads/webauthn"
-	"github.com/TyrusRC/vigil/internal/payloads/vhost"
 	"github.com/TyrusRC/vigil/internal/detection/samlinj"
 	"github.com/TyrusRC/vigil/internal/detection/secheaders"
 	"github.com/TyrusRC/vigil/internal/detection/secondorder"
@@ -121,9 +106,12 @@ import (
 	"github.com/TyrusRC/vigil/internal/detection/techstack"
 	tlsdetect "github.com/TyrusRC/vigil/internal/detection/tls"
 	"github.com/TyrusRC/vigil/internal/detection/tokenentropy"
+	"github.com/TyrusRC/vigil/internal/detection/typeconfuse"
 	"github.com/TyrusRC/vigil/internal/detection/typejuggling"
 	"github.com/TyrusRC/vigil/internal/detection/verbtamper"
+	"github.com/TyrusRC/vigil/internal/detection/wafdetect"
 	"github.com/TyrusRC/vigil/internal/detection/ws"
+	"github.com/TyrusRC/vigil/internal/detection/xfs"
 	"github.com/TyrusRC/vigil/internal/detection/xpath"
 	"github.com/TyrusRC/vigil/internal/detection/xsleaks"
 	"github.com/TyrusRC/vigil/internal/detection/xslt"
@@ -132,6 +120,18 @@ import (
 	"github.com/TyrusRC/vigil/internal/discovery"
 	"github.com/TyrusRC/vigil/internal/headless"
 	"github.com/TyrusRC/vigil/internal/http"
+	"github.com/TyrusRC/vigil/internal/payloads/arginject"
+	"github.com/TyrusRC/vigil/internal/payloads/esi"
+	"github.com/TyrusRC/vigil/internal/payloads/fileops"
+	"github.com/TyrusRC/vigil/internal/payloads/http3desync"
+	"github.com/TyrusRC/vigil/internal/payloads/javareflect"
+	"github.com/TyrusRC/vigil/internal/payloads/nodejsinject"
+	"github.com/TyrusRC/vigil/internal/payloads/paraminject"
+	"github.com/TyrusRC/vigil/internal/payloads/phpinject"
+	"github.com/TyrusRC/vigil/internal/payloads/rscinject"
+	"github.com/TyrusRC/vigil/internal/payloads/solrinject"
+	"github.com/TyrusRC/vigil/internal/payloads/vhost"
+	"github.com/TyrusRC/vigil/internal/payloads/webauthn"
 )
 
 // TechHint captures technology names detected during scanning.
@@ -148,6 +148,7 @@ type TechHint struct {
 // using the internal detection modules.
 type InternalScanner struct {
 	client                 *http.Client
+	infraClient            *http.Client // third-party hosts: unscoped, no credentials
 	sqliDetector           *injection.SQLiDetector
 	xssDetector            *xss.Detector
 	cmdiDetector           *cmdi.Detector
@@ -275,12 +276,13 @@ type InternalScanner struct {
 	techHint                *TechHint
 	config                  *InternalScanConfig
 	confirmed               *confirmedFindings
+	shortfall               *shortfall // what the running Scan could not do; reset per Scan
 	// baselineCache is the per-scan shared baseline cache consumed by the
 	// 7 bank-driven parameter-injection detectors (esi, solrinject,
 	// phpinject, javareflect, arginject, fileops + esi). Reset at the
 	// start of every Scan call; nil is safe (detectors fall through to
 	// uncached fetch).
-	baselineCache *paraminject.Cache
+	baselineCache   *paraminject.Cache
 	iastServer      *iast.Server
 	coverageTracker *CoverageTracker
 	// scheduledParams remembers which (endpoint, method, name, location) were
@@ -291,7 +293,7 @@ type InternalScanner struct {
 	// origin. Crawled pages of the same site share it: crawling the whole site
 	// again from every page costs about a minute each and finds the same fields.
 	discoveryByOrigin sync.Map
-	mu              sync.Mutex
+	mu                sync.Mutex
 
 	// Fields populated during Scan for the smart tool dispatcher.
 	Technologies        []string
@@ -415,6 +417,10 @@ type InternalScanResult struct {
 	Findings     core.Findings
 	Technologies *techstack.DetectionResult
 	Errors       []string
+	// StopReason is one of the Stop constants when some planned checks did not
+	// run or finish; empty means the page was tested completely.
+	StopReason         string
+	UntestedParameters []string
 }
 
 // applyScanConfigInPlace applies per-scan transport settings to the client
@@ -430,6 +436,26 @@ func applyScanConfigInPlace(client *http.Client, cfg *Config) {
 	}
 	if cfg.Cookies != "" {
 		client.WithCookies(cfg.Cookies)
+	}
+	applyTransportConfig(client, cfg)
+}
+
+// browserTransport copies the settings the headless browser is launched with.
+func (cfg *Config) browserTransport(internal *InternalScanConfig) {
+	if cfg == nil || internal == nil {
+		return
+	}
+	if internal.ProxyURL == "" {
+		internal.ProxyURL = cfg.ProxyURL
+	}
+	internal.Insecure = internal.Insecure || cfg.Insecure
+}
+
+// applyTransportConfig applies the settings that are safe for any host: proxy,
+// TLS posture and User-Agent, but no headers or cookies.
+func applyTransportConfig(client *http.Client, cfg *Config) {
+	if client == nil || cfg == nil {
+		return
 	}
 	if cfg.UserAgent != "" {
 		client.WithUserAgent(cfg.UserAgent)

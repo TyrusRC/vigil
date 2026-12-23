@@ -6,17 +6,17 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net/url"
 	"os"
 	"os/signal"
-	"strings"
 	"syscall"
 	"time"
 
 	"github.com/TyrusRC/vigil/internal/core"
+	vigilhttp "github.com/TyrusRC/vigil/internal/http"
 	"github.com/TyrusRC/vigil/internal/reporting"
 	"github.com/TyrusRC/vigil/internal/scanner"
-	"github.com/TyrusRC/vigil/internal/scope"
 	"github.com/TyrusRC/vigil/internal/session"
 	uitui "github.com/TyrusRC/vigil/internal/tui"
 	"github.com/TyrusRC/vigil/internal/webui"
@@ -99,24 +99,40 @@ func runScan(cmd *cobra.Command, args []string) error {
 		}
 	}
 
+	if err := vigilhttp.ValidateProxy(proxy); err != nil {
+		return err
+	}
+	// When a proxy is set but --insecure was not explicitly passed, auto-enable
+	// TLS skip. The proxy (typically Burp) terminates TLS with its own CA, so
+	// direct requests fail with x509 verification errors unless skipped.
+	if proxy != "" && !insecure {
+		insecure = true
+		if verbose {
+			fmt.Fprintf(os.Stderr, "[*] --proxy set: auto-enabling --insecure (TLS verification skipped)\n")
+		}
+	}
+
+	headerMap, err := parseHeaderArray(headers)
+	if err != nil {
+		return err
+	}
+	scanScope, err := buildScope(targets)
+	if err != nil {
+		return err
+	}
+	if err := resolveSpeed(cmd); err != nil {
+		return err
+	}
+
 	// Smart auto-configuration: probe the target and auto-enable features.
 	// Runs BEFORE validation so profile-derived level/risk are set first.
-	autoConfig(cmd, targets)
+	autoConfig(cmd, targets, scanClient(scanScope).WithHeaders(headerMap).WithCookies(cookies))
 
 	if level < 1 || level > 5 {
 		return fmt.Errorf("level must be between 1 and 5, got %d", level)
 	}
 	if risk < 1 || risk > 3 {
 		return fmt.Errorf("risk must be between 1 and 3, got %d", risk)
-	}
-
-	headerMap := make(map[string]string)
-	for _, h := range headers {
-		parts := strings.SplitN(h, ":", 2)
-		if len(parts) != 2 {
-			return fmt.Errorf("malformed header %q: must be in 'Key: Value' format", h)
-		}
-		headerMap[strings.TrimSpace(parts[0])] = strings.TrimSpace(parts[1])
 	}
 
 	// CLI flag wins over env; missing flag falls back to VIGIL_LOGIN_PASS.
@@ -142,7 +158,7 @@ func runScan(cmd *cobra.Command, args []string) error {
 			canary = targets[0]
 		}
 		probeCtx, probeCancel := context.WithTimeout(context.Background(), 20*time.Second)
-		savedAlive = warnIfSessionExpired(probeCtx, canary, sessionCookies, headerMap, insecure)
+		savedAlive = warnIfSessionExpired(probeCtx, canary, sessionCookies, scanClient(scanScope).WithHeaders(headerMap))
 		probeCancel()
 	}
 	// A saved session that still works is reused; the login flags then only
@@ -159,16 +175,6 @@ func runScan(cmd *cobra.Command, args []string) error {
 		sessionCookies = mergeCookies(cookies, got)
 		if verbose {
 			fmt.Fprintln(os.Stderr, "[*] Authenticated: scanning with captured session")
-		}
-	}
-
-	// When a proxy is set but --insecure was not explicitly passed, auto-enable
-	// TLS skip. The proxy (typically Burp) terminates TLS with its own CA, so
-	// direct requests fail with x509 verification errors unless skipped.
-	if proxy != "" && !insecure {
-		insecure = true
-		if verbose {
-			fmt.Fprintf(os.Stderr, "[*] --proxy set: auto-enabling --insecure (TLS verification skipped)\n")
 		}
 	}
 
@@ -202,43 +208,16 @@ func runScan(cmd *cobra.Command, args []string) error {
 		p := scanner.GetProfile(profile)
 		internalConfig = p.Config
 	}
-	if err := resolveSpeed(cmd); err != nil {
-		return err
-	}
 	if err := applyCLIFlags(internalConfig); err != nil {
 		return err
 	}
 	if err := applySkip(internalConfig, skipDetectors); err != nil {
 		return err
 	}
-	// Scope is ON by default: restrict traffic to the target host(s) so a scan
-	// never wanders off-target, and skip session-destroying paths. Operators
-	// broaden with --scope-host / --include-path, or disable with --no-scope.
-	// Cross-host detectors (cloud, subdomain-takeover, external APIs) and OOB
-	// callbacks use a separate unscoped client, so this does not block them.
-	if !noScope {
-		hosts := scopeHosts
-		if len(hosts) == 0 {
-			seen := map[string]bool{}
-			for _, t := range targets {
-				if u, e := url.Parse(t); e == nil && u.Hostname() != "" && !seen[u.Hostname()] {
-					seen[u.Hostname()] = true
-					hosts = append(hosts, u.Hostname())
-				}
-			}
-		}
-		sc, serr := scope.New(hosts, includePaths, excludePaths, !noDefaultExcludes)
-		if serr != nil {
-			return fmt.Errorf("invalid scope: %w", serr)
-		}
-		internalConfig.Scope = sc
-		if verbose {
-			fmt.Fprintf(os.Stderr, "[*] Scope: hosts=%v include=%v exclude=%v default-excludes=%v (--no-scope to disable)\n",
-				hosts, includePaths, excludePaths, !noDefaultExcludes)
-		}
-	} else if verbose {
-		fmt.Fprintln(os.Stderr, "[*] Scope disabled (--no-scope): all hosts allowed")
+	if safeMode {
+		applySafe(internalConfig, os.Stderr)
 	}
+	internalConfig.Scope = scanScope
 	if ratePerSec > 0 {
 		internalConfig.RateLimitPerSec = ratePerSec
 		if verbose {
@@ -298,8 +277,8 @@ func runScan(cmd *cobra.Command, args []string) error {
 		return nil
 	}
 
-	if err := s.SetInternalConfig(internalConfig); err != nil && verbose {
-		fmt.Fprintf(os.Stderr, "Warning: Failed to configure internal scanner: %v\n", err)
+	if err := s.SetInternalConfig(internalConfig); err != nil {
+		return fmt.Errorf("configure scanner: %w", err)
 	}
 
 	for _, target := range targets {
@@ -336,6 +315,13 @@ func runScan(cmd *cobra.Command, args []string) error {
 	}
 	if verr := validateOutput(formats, outputDir); verr != nil {
 		return verr
+	}
+
+	// stdout carries the report. When that is a machine format, everything meant
+	// for people goes to stderr.
+	humanOut := io.Writer(os.Stdout)
+	if jsonOutput || (outputDir == "" && formats[0] != "text" && formats[0] != "md") {
+		humanOut = os.Stderr
 	}
 
 	// Print the human banner only when emitting the default text report to stdout.
@@ -376,7 +362,7 @@ func runScan(cmd *cobra.Command, args []string) error {
 				liveHeaders[k] = v
 			}
 		}
-		markAuthRequired(context.Background(), result.Findings, liveCookie, liveHeaders, insecure)
+		markAuthRequired(context.Background(), result.Findings, liveCookie, liveHeaders, scanClient(scanScope))
 	}
 
 	if saveSessionName != "" && len(targets) > 0 {
@@ -392,8 +378,14 @@ func runScan(cmd *cobra.Command, args []string) error {
 		// The scan context may already be spent (a scan that ran to its
 		// timeout), which would silently skip every verification round.
 		verifyCtx, verifyCancel := context.WithTimeout(context.Background(), verifyBudget)
-		runVerification(verifyCtx, result.Findings, headerMap, sessionCookies)
+		runVerification(verifyCtx, result.Findings, scanClient(scanScope).WithHeaders(headerMap).WithCookies(liveCookie))
 		verifyCancel()
+	}
+
+	// From here on findings leave the process: adjudication, database, reports,
+	// issue trackers. Credentials stay behind.
+	if !noRedact {
+		redactResult(result, newRedactor(targets, headerMap, []string{sessionCookies}, internalConfig.Session))
 	}
 
 	// Haruspex adjudication: a FAIL-OPEN triage pass that annotates each finding with a
@@ -401,9 +393,12 @@ func runScan(cmd *cobra.Command, args []string) error {
 	// It only annotates — it never drops or reorders a finding, so it cannot cause a
 	// missed finding. No engine configured / unreachable -> findings untouched.
 	// Use a fresh context — the scan context may already be expired.
-	adjCtx, adjCancel := context.WithTimeout(context.Background(), 90*time.Second)
-	adjudicateFindings(adjCtx, result.Findings)
-	adjCancel()
+	// --safe keeps findings on this machine.
+	if !safeMode {
+		adjCtx, adjCancel := context.WithTimeout(context.Background(), 90*time.Second)
+		adjudicateFindings(adjCtx, result.Findings)
+		adjCancel()
+	}
 
 	// FP feedback: downgrade findings that match past false positives.
 	// Fall back to the conventional .vigil-fp.json when --fp-database is unset,
@@ -475,13 +470,20 @@ func runScan(cmd *cobra.Command, args []string) error {
 		return err
 	}
 
+	// --json means JSON on stdout, whether or not files were written too.
+	if jsonOutput && outputDir != "" {
+		if err := report.WriteJSON(os.Stdout); err != nil {
+			return fmt.Errorf("write JSON to stdout: %w", err)
+		}
+	}
+
 	if complianceSpec != "" {
-		if err := runCompliance(result.Findings, complianceSpec, outputDir); err != nil {
+		if err := runCompliance(result.Findings, complianceSpec, outputDir, humanOut); err != nil {
 			return err
 		}
 	}
 
-	if err := runExport(ctx, result.Findings); err != nil {
+	if err := runExport(context.Background(), result.Findings, humanOut); err != nil {
 		return err
 	}
 

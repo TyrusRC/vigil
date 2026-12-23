@@ -3,7 +3,6 @@ package cmd
 import (
 	"context"
 	"fmt"
-	"net/http"
 	"os"
 	"sort"
 	"strings"
@@ -211,11 +210,11 @@ func applySavedSession(name, target, cookieArg string, headerMap map[string]stri
 // warnIfSessionExpired probes the canary with the loaded session and warns when
 // it no longer looks authenticated, so the operator is not scanning as an
 // anonymous user without knowing. A failed probe is not treated as expiry.
-func warnIfSessionExpired(ctx context.Context, canary, cookie string, headerMap map[string]string, insecure bool) bool {
-	if canary == "" || cookie == "" && len(headerMap) == 0 {
+func warnIfSessionExpired(ctx context.Context, canary, cookie string, client *vigilhttp.Client) bool {
+	if canary == "" {
 		return true
 	}
-	client := vigilhttp.NewClient().WithHeaders(headerMap).WithInsecure(insecure).WithTimeout(15 * time.Second)
+	client.WithTimeout(15 * time.Second)
 	s := session.New(cookie, nil, canary, loginSuccess)
 	if !s.Alive(ctx, client.WithCookieSource(s.Cookie)) {
 		fmt.Fprintf(os.Stderr, "[!] Saved session looks expired (%s no longer shows a logged-in page). Log in again with --login-url and --save-session.\n", canary)
@@ -227,7 +226,8 @@ func warnIfSessionExpired(ctx context.Context, canary, cookie string, headerMap 
 // buildRefreshers turns --token-* and --csrf-* into header refreshers.
 func buildRefreshers() ([]session.HeaderRefresh, error) {
 	var out []session.HeaderRefresh
-	client := &http.Client{Timeout: 30 * time.Second, Transport: loginTransport()}
+	// No scope: the token endpoint is often on another host than the target.
+	client := scanClient(nil).StdClient()
 	if tokenURL != "" {
 		tr := session.TokenRequest{URL: tokenURL, Body: tokenBody, Path: tokenPath, Header: tokenHeader}
 		r, err := session.NewTokenRefresh(client, tr)

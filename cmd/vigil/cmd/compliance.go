@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -37,8 +38,8 @@ func resolveFrameworks(spec string) ([]compliance.Framework, error) {
 
 // runCompliance writes a Markdown compliance assessment per requested framework:
 // to outputDir/compliance-<fw>.md when an output dir is set, otherwise to
-// stdout.
-func runCompliance(findings core.Findings, spec, outputDir string) error {
+// w.
+func runCompliance(findings core.Findings, spec, outputDir string, w io.Writer) error {
 	frameworks, err := resolveFrameworks(spec)
 	if err != nil {
 		return err
@@ -46,16 +47,16 @@ func runCompliance(findings core.Findings, spec, outputDir string) error {
 	for _, fw := range frameworks {
 		assessment := compliance.Assess(findings, fw)
 		if outputDir == "" {
-			if err := assessment.WriteMarkdown(os.Stdout); err != nil {
+			if err := assessment.WriteMarkdown(w); err != nil {
 				return err
 			}
 			continue
 		}
-		if err := os.MkdirAll(outputDir, 0o755); err != nil {
+		if err := os.MkdirAll(outputDir, 0o700); err != nil {
 			return fmt.Errorf("create output dir: %w", err)
 		}
 		path := filepath.Join(outputDir, "compliance-"+string(fw)+".md")
-		file, cerr := os.Create(path)
+		file, cerr := createPrivate(path)
 		if cerr != nil {
 			return fmt.Errorf("create %s: %w", path, cerr)
 		}

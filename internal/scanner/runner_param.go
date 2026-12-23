@@ -186,6 +186,10 @@ func (s *InternalScanner) runParamDetectors(ctx context.Context, findingsChan ch
 		return
 	}
 
+	// What is confirmed on this parameter says nothing about a parameter of the
+	// same name on another endpoint or host.
+	confirmKey := paramKey(targetURL, method, param)
+
 	runners := map[string]func() []*core.Finding{
 		"sqli":            func() []*core.Finding { return s.testSQLiWithClient(ctx, targetURL, param, method, pc) },
 		"xss":             func() []*core.Finding { return s.testXSSWithClient(ctx, targetURL, param, method, pc) },
@@ -258,7 +262,7 @@ func (s *InternalScanner) runParamDetectors(ctx context.Context, findingsChan ch
 	var detWg sync.WaitGroup
 
 	for _, t := range applicable {
-		if s.confirmed.shouldSkip(param.Name, t.name) {
+		if s.confirmed.shouldSkip(confirmKey, t.name) {
 			if s.coverageTracker != nil {
 				s.coverageTracker.Record(CoverageRecord{
 					URL: targetURL, Parameter: param.Name,
@@ -301,7 +305,7 @@ func (s *InternalScanner) runParamDetectors(ctx context.Context, findingsChan ch
 					}
 					f.Metadata[core.ParamContextKey] = core.ParamContext{Param: param, Siblings: siblings}
 				}
-				s.confirmed.confirm(param.Name, name)
+				s.confirmed.confirm(confirmKey, name)
 				emit(ctx, findingsChan, findings)
 				s.recordInjectionCandidate(targetURL, param, method, name, findings[0])
 			}

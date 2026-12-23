@@ -153,6 +153,38 @@ func (ct *CoverageTracker) Summary() CoverageSummary {
 	return s
 }
 
+// Untested lists the parameters scheduled for targetURL that no check reached or
+// that a time limit cut off, as "name (location)".
+func (ct *CoverageTracker) Untested(targetURL string) []string {
+	ct.mu.RLock()
+	defer ct.mu.RUnlock()
+	scheduled := map[string]bool{}
+	reached := map[string]bool{}
+	cut := map[string]bool{}
+	for _, r := range ct.records {
+		name := r.Parameter + " (" + r.Location + ")"
+		switch {
+		case r.Status == StatusScheduled:
+			if r.URL == targetURL {
+				scheduled[name] = true
+			}
+		case r.Status == StatusDroppedCap:
+		case r.Status == "timeout":
+			cut[name] = true
+		default:
+			reached[name] = true
+		}
+	}
+	var out []string
+	for name := range scheduled {
+		if cut[name] || !reached[name] {
+			out = append(out, name)
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
 // WriteJSON writes the full coverage data to a JSON file.
 func (ct *CoverageTracker) WriteJSON(path string) error {
 	ct.mu.RLock()

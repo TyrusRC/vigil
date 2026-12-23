@@ -89,6 +89,13 @@ type ScanResult struct {
 	// Authenticated is true when the scan ran with a login, saved session,
 	// cookie or Authorization header. It changes how findings are scored.
 	Authenticated bool `json:"authenticated,omitempty"`
+
+	// Complete is true when every planned check ran on every target. StopReason
+	// says why not (one of the Stop constants) and TargetStatus breaks it down.
+	// The report writes them at its top level.
+	Complete     bool           `json:"-"`
+	StopReason   string         `json:"-"`
+	TargetStatus []TargetStatus `json:"-"`
 }
 
 // Summary returns aggregated statistics for the scan.
@@ -156,6 +163,7 @@ func (s *Scanner) SetInternalConfig(config *InternalScanConfig) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
+	s.config.browserTransport(config)
 	internal, err := NewInternalScanner(config)
 	if err != nil {
 		return err

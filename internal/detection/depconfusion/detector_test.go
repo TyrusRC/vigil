@@ -31,7 +31,7 @@ func TestDetect_FlagsUnregisteredNPMDep(t *testing.T) {
 	}))
 	defer target.Close()
 
-	det := New(vigilhttp.NewClient())
+	det := New(vigilhttp.NewClient(), vigilhttp.NewClient())
 	res, err := det.Detect(context.Background(), target.URL+"/")
 	if err != nil {
 		t.Fatalf("Detect: %v", err)
@@ -59,7 +59,7 @@ func TestDetect_NoFindingWhen404(t *testing.T) {
 	}))
 	defer target.Close()
 
-	det := New(vigilhttp.NewClient())
+	det := New(vigilhttp.NewClient(), vigilhttp.NewClient())
 	res, err := det.Detect(context.Background(), target.URL+"/")
 	if err != nil {
 		t.Fatalf("Detect: %v", err)

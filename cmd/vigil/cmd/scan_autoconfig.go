@@ -2,10 +2,8 @@ package cmd
 
 import (
 	"context"
-	"crypto/tls"
 	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
 	"net/url"
 	"os"
@@ -13,13 +11,16 @@ import (
 	"time"
 
 	"github.com/spf13/cobra"
+
+	vigilhttp "github.com/TyrusRC/vigil/internal/http"
 )
 
 // autoConfig runs BEFORE the scan. It probes the target and auto-enables
 // features by setting the package-level flag variables that applyCLIFlags
-// reads later. The goal: `vigil scan <url>` with zero flags does the
+// reads later. Its probes go through client, so they obey the scan's scope and
+// carry its identity. The goal: `vigil scan <url>` with zero flags does the
 // right thing.
-func autoConfig(cmd *cobra.Command, targets []string) {
+func autoConfig(cmd *cobra.Command, targets []string, client *vigilhttp.Client) {
 	if len(targets) == 0 {
 		return
 	}
@@ -56,7 +57,7 @@ func autoConfig(cmd *cobra.Command, targets []string) {
 
 	// 3. Auto-detect OpenAPI/Swagger spec
 	if !dryRun && apiSpecURL == "" && !cmd.Flags().Changed("api-spec") {
-		if found := probeAPISpec(target); found != "" {
+		if found := probeAPISpec(client, target); found != "" {
 			apiSpecURL = found
 			fmt.Fprintf(os.Stderr, "[auto] API spec detected: %s\n", apiSpecURL)
 		}
@@ -64,7 +65,7 @@ func autoConfig(cmd *cobra.Command, targets []string) {
 
 	// 4. Auto-detect SPA and enable headless crawl
 	if !dryRun && !crawl && !noDiscovery && !cmd.Flags().Changed("crawl") {
-		if isSPA(target) {
+		if isSPA(client, target) {
 			crawl = true
 			if crawlDepth == 1 {
 				crawlDepth = 2
@@ -84,7 +85,7 @@ func autoConfig(cmd *cobra.Command, targets []string) {
 	// 6. Back off automatically when the target advertises rate limiting, so
 	// a scan does not get the client blocked. An explicit --rate/--speed wins.
 	if !dryRun && !cmd.Flags().Changed("rate") && speed == "" {
-		if limited, why := probeRateLimited(target); limited {
+		if limited, why := probeRateLimited(client, target); limited {
 			ratePerSec = autoRateLimitPerSec
 			fmt.Fprintf(os.Stderr, "[auto] %s: limiting to %.0f req/s (override with --rate or --speed)\n", why, ratePerSec)
 		}
@@ -109,22 +110,17 @@ const autoRateLimitPerSec = 10
 
 // probeRateLimited reports whether the target advertises rate limiting: a 429
 // response or X-RateLimit-* / Retry-After headers. It returns a short reason.
-func probeRateLimited(target string) (bool, string) {
-	client := &http.Client{
-		Timeout: 5 * time.Second,
-		Transport: &http.Transport{
-			TLSClientConfig: &tls.Config{InsecureSkipVerify: insecure},
-		},
-	}
-	resp, err := client.Get(target)
+func probeRateLimited(client *vigilhttp.Client, target string) (bool, string) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	resp, err := client.Get(ctx, target)
 	if err != nil {
 		return false, ""
 	}
-	resp.Body.Close()
 	if resp.StatusCode == http.StatusTooManyRequests {
 		return true, "target answered 429"
 	}
-	for name := range resp.Header {
+	for name := range resp.Headers {
 		lower := strings.ToLower(name)
 		if strings.HasPrefix(lower, "x-ratelimit") || strings.HasPrefix(lower, "ratelimit") || lower == "retry-after" {
 			return true, "target advertises rate limiting (" + name + ")"
@@ -134,7 +130,7 @@ func probeRateLimited(target string) (bool, string) {
 }
 
 // probeAPISpec probes common API spec paths and returns the first valid one.
-func probeAPISpec(target string) string {
+func probeAPISpec(client *vigilhttp.Client, target string) string {
 	u, err := url.Parse(target)
 	if err != nil {
 		return ""
@@ -154,26 +150,16 @@ func probeAPISpec(target string) string {
 		"/docs/openapi.json",
 	}
 
-	client := &http.Client{
-		Timeout: 3 * time.Second,
-		Transport: &http.Transport{
-			TLSClientConfig: &tls.Config{InsecureSkipVerify: insecure},
-		},
-	}
-
 	for _, p := range paths {
 		specURL := base + p
-		resp, err := client.Get(specURL)
-		if err != nil {
-			continue
-		}
-		body, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
-		resp.Body.Close()
-		if resp.StatusCode != 200 {
+		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		resp, err := client.Get(ctx, specURL)
+		cancel()
+		if err != nil || resp.StatusCode != http.StatusOK {
 			continue
 		}
 		var doc map[string]interface{}
-		if json.Unmarshal(body, &doc) != nil {
+		if json.Unmarshal([]byte(resp.Body), &doc) != nil {
 			continue
 		}
 		if _, ok := doc["openapi"]; ok {
@@ -190,28 +176,14 @@ func probeAPISpec(target string) string {
 }
 
 // isSPA detects whether a target appears to be a Single Page Application.
-func isSPA(target string) bool {
-	client := &http.Client{
-		Timeout: 5 * time.Second,
-		Transport: &http.Transport{
-			TLSClientConfig: &tls.Config{InsecureSkipVerify: insecure},
-		},
-	}
+func isSPA(client *vigilhttp.Client, target string) bool {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, "GET", target, nil)
+	resp, err := client.Get(ctx, target)
 	if err != nil {
 		return false
 	}
-	req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
-	resp, err := client.Do(req)
-	if err != nil {
-		return false
-	}
-	body, _ := io.ReadAll(io.LimitReader(resp.Body, 64*1024))
-	resp.Body.Close()
-
-	html := strings.ToLower(string(body))
+	html := strings.ToLower(resp.Body)
 
 	indicators := []string{
 		`<div id="app"`,

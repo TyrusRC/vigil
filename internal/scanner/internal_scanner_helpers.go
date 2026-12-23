@@ -80,9 +80,9 @@ func flushPartialFindings(mu *sync.Mutex, findings *core.Findings, dir string) {
 	if err != nil {
 		return
 	}
-	_ = os.MkdirAll(dir, 0o755)
+	_ = os.MkdirAll(dir, 0o700)
 	path := filepath.Join(dir, "vigil-partial.json")
-	if err := os.WriteFile(path, data, 0o644); err == nil {
+	if err := os.WriteFile(path, data, 0o600); err == nil {
 		fmt.Fprintf(os.Stderr, "[*] Flushed %d partial findings to %s\n", n, path)
 	}
 }

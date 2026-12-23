@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
-	"os"
 	"time"
 
 	"github.com/TyrusRC/vigil/internal/auth"
@@ -52,6 +51,8 @@ func performHeadlessLogin(ctx context.Context) (string, error) {
 		NavigateTimeout: 30 * time.Second,
 		ExecPath:        chromePath,
 		Headless:        true,
+		ProxyURL:        proxy,
+		Insecure:        insecure,
 	})
 	if err != nil {
 		return "", fmt.Errorf("headless login needs a browser: %w", err)
@@ -89,7 +90,8 @@ func loginTransport() *http.Transport {
 	if proxy != "" {
 		pu, err := url.Parse(proxy)
 		if err != nil || pu.Scheme == "" || pu.Host == "" {
-			fmt.Fprintf(os.Stderr, "[!] invalid proxy URL %q; proceeding without proxy\n", proxy)
+			// Never go around the proxy the operator asked for.
+			tr.Proxy = func(*http.Request) (*url.URL, error) { return nil, fmt.Errorf("invalid proxy URL %q", proxy) }
 		} else {
 			tr.Proxy = http.ProxyURL(pu)
 		}

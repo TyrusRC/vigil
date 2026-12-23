@@ -71,12 +71,12 @@ func writeReports(report *reporting.Report, formats []string, outputDir string) 
 	if outputDir == "" {
 		return writeOne(report, formats[0], os.Stdout)
 	}
-	if err := os.MkdirAll(outputDir, 0o755); err != nil {
+	if err := os.MkdirAll(outputDir, 0o700); err != nil {
 		return fmt.Errorf("create output dir: %w", err)
 	}
 	for _, f := range formats {
 		path := filepath.Join(outputDir, "vigil-report."+validFormats[f])
-		file, err := os.Create(path)
+		file, err := createPrivate(path)
 		if err != nil {
 			return fmt.Errorf("create %s: %w", path, err)
 		}
@@ -88,6 +88,17 @@ func writeReports(report *reporting.Report, formats []string, outputDir string) 
 		fmt.Fprintf(os.Stderr, "[+] wrote %s\n", path)
 	}
 	return nil
+}
+
+// createPrivate creates or replaces a file only its owner can read: a report
+// describes how to attack the target.
+func createPrivate(path string) (*os.File, error) {
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
+	if err != nil {
+		return nil, err
+	}
+	_ = f.Chmod(0o600) // an existing file keeps its old mode otherwise
+	return f, nil
 }
 
 // printDelta writes a one-line baseline-diff summary plus the new findings to

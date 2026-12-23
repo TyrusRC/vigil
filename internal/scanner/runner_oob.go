@@ -12,7 +12,7 @@ import (
 )
 
 // runOOBTests launches goroutines for OOB detection tests.
-func (s *InternalScanner) runOOBTests(ctx context.Context, wg *sync.WaitGroup, findingsChan chan<- *core.Finding, result *InternalScanResult, params []core.Parameter, targetURL, method string, scanClient *http.Client) {
+func (s *InternalScanner) runOOBTests(ctx context.Context, wg *sync.WaitGroup, findingsChan chan<- *core.Finding, params []core.Parameter, targetURL, method string, scanClient *http.Client) {
 	if !s.config.EnableOOB {
 		return
 	}
@@ -29,6 +29,6 @@ func (s *InternalScanner) runOOBTests(ctx context.Context, wg *sync.WaitGroup, f
 			}(param)
 		}
 	} else {
-		result.Errors = append(result.Errors, "OOB testing skipped: initialization failed or timed out")
+		s.shortfall.add(StopError, "OOB testing skipped: initialization failed or timed out")
 	}
 }

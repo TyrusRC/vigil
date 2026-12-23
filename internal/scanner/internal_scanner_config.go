@@ -228,6 +228,14 @@ type InternalScanConfig struct {
 	RequestTimeout time.Duration
 	OOBPollTimeout time.Duration
 
+	// ProxyURL and Insecure apply to the headless browser, which is launched
+	// before the scan's Config is known. Scanner fills them in from its Config.
+	ProxyURL string
+	Insecure bool
+
+	// ExcludeTemplateTags leaves out templates with any of these tags.
+	ExcludeTemplateTags []string
+
 	// Verbosity
 	Verbose bool
 

@@ -32,14 +32,7 @@ func splitTimeout(total time.Duration, verify bool) (scan, verification time.Dur
 	return total - verification, verification
 }
 
-func runVerification(ctx context.Context, findings core.Findings, headerMap map[string]string, sessionCookies string) {
-	client := httpx.NewClient().
-		WithHeaders(headerMap).
-		WithCookies(sessionCookies).
-		WithUserAgent(userAgent).
-		WithProxy(proxy).
-		WithInsecure(insecure)
-
+func runVerification(ctx context.Context, findings core.Findings, client *httpx.Client) {
 	engine := verification.NewEngine(client)
 	rounds := 3 // multi-round proof-based scanning
 	sum := engine.VerifyMultiRound(ctx, findings, rounds)
