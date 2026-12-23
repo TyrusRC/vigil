@@ -270,6 +270,7 @@ type InternalScanner struct {
 	openapiExposeDetector   *openapiexpose.Detector
 	discoveryPipeline       *discovery.Pipeline
 	headlessPool            *headless.Pool
+	headlessErr             error // why headlessPool is nil although a check needs it
 	oobClient               *oob.Client
 	oobReady                chan struct{} // signals when OOB client is ready
 	oobInitErr              error         // error from OOB initialization

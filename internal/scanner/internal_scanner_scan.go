@@ -39,7 +39,7 @@ func (s *InternalScanner) Scan(ctx context.Context, target *core.Target, scanCon
 	}
 
 	if s.config.needsHeadless() && s.headlessPool == nil {
-		missed.add(StopError, "browser checks (DOM XSS, postMessage and similar) not run: no usable Chrome or Chromium")
+		missed.add(StopError, "browser checks (DOM XSS, postMessage and similar) not run: no usable Chrome or Chromium (%v)", s.headlessErr)
 	}
 
 	fmt.Fprintf(os.Stderr, "[*] Internal scanner starting for: %s\n", targetURL)

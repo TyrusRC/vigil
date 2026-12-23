@@ -11,6 +11,7 @@ package headless
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 	"os"
@@ -174,7 +175,7 @@ func NewPool(config PoolConfig) (*Pool, error) {
 
 	controlURL, err := l.Launch()
 	if err != nil {
-		return nil, ErrBrowserUnavailable
+		return nil, fmt.Errorf("%w: %v", ErrBrowserUnavailable, err)
 	}
 
 	browser := rod.New().ControlURL(controlURL)

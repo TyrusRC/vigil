@@ -316,6 +316,7 @@ func (s *InternalScanner) initHeadless(config *InternalScanConfig) {
 	}
 	pool, poolErr := headless.NewPool(poolConfig)
 	if poolErr != nil {
+		s.headlessErr = poolErr
 		if config.Verbose {
 			fmt.Fprintf(os.Stderr, "[!] Headless browser unavailable: %v (DOM-aware detectors will be skipped)\n", poolErr)
 		}

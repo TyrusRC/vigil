@@ -144,8 +144,9 @@ func runVigil(t *testing.T, args ...string) result {
 	cmd := exec.Command(vigilBin, args...)
 	cmd.Dir = home
 	// A bare environment: no decision-engine key, templates or proxy from the
-	// machine running the tests.
-	cmd.Env = []string{"HOME=" + home, "PATH=" + home, "CI=1", "TMPDIR=" + home}
+	// machine running the tests. PATH is there for the wrapper script that starts
+	// Chrome; --internal-only keeps external tools out.
+	cmd.Env = []string{"HOME=" + home, "PATH=/usr/bin:/bin", "CI=1", "TMPDIR=" + home}
 	var out, errb bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &errb
 	start := time.Now()
