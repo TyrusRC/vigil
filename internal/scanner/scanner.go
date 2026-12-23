@@ -30,6 +30,9 @@ type Config struct {
 
 	// Output settings
 	OutputDir string
+	// Redact, when set, masks credentials in partial results before they are
+	// written to OutputDir.
+	Redact func(core.Findings)
 
 	// Store and ScanID, when set, record every external-tool run of this scan
 	// in the shared scan database. A nil Store disables recording.

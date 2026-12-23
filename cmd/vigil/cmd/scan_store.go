@@ -6,6 +6,7 @@ import (
 	"os"
 
 	"github.com/TyrusRC/vigil/internal/core"
+	"github.com/TyrusRC/vigil/internal/redact"
 	"github.com/TyrusRC/vigil/internal/reporting"
 	"github.com/TyrusRC/vigil/internal/scanstore"
 )
@@ -29,12 +30,26 @@ func openScanStore(path string) *scanstore.Store {
 	return store
 }
 
+// storedTargets returns the targets as they may be kept: without a login in the
+// URL unless --no-redact is set.
+func storedTargets(targets []string) []string {
+	if noRedact {
+		return targets
+	}
+	r := redact.New(nil).URLs(targets...)
+	out := make([]string, len(targets))
+	for i, t := range targets {
+		out[i] = r.Text(t)
+	}
+	return out
+}
+
 // beginScan opens the scan database and registers this scan in it. On any
 // failure it warns and returns a nil store with an empty ID, which turns
 // persistence off without failing the scan.
 func beginScan(path string, targets []string) (*scanstore.Store, string) {
 	store := openScanStore(path)
-	scanID, err := store.BeginScan(targets)
+	scanID, err := store.BeginScan(storedTargets(targets))
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "[!] scan history disabled: %v\n", err)
 		store.Close()

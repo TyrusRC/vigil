@@ -277,6 +277,11 @@ func runScan(cmd *cobra.Command, args []string) error {
 		return nil
 	}
 
+	if !noRedact {
+		config.Redact = func(f core.Findings) {
+			newRedactor(targets, headerMap, []string{sessionCookies}, internalConfig.Session).Findings(f)
+		}
+	}
 	if err := s.SetInternalConfig(internalConfig); err != nil {
 		return fmt.Errorf("configure scanner: %w", err)
 	}

@@ -86,24 +86,24 @@ func newRedactor(targets []string, headers map[string]string, cookies []string, 
 		add(live.Headers())
 		cookies = append(cookies, live.Cookie())
 	}
-	for _, raw := range append([]string{proxy}, targets...) {
-		if u, err := url.Parse(raw); err == nil && u.User != nil {
-			if pw, ok := u.User.Password(); ok {
-				secrets = append(secrets, pw)
-			}
-		}
-	}
-	return redact.New(cookies, secrets...)
+	return redact.New(cookies, secrets...).URLs(append([]string{proxy}, targets...)...)
 }
 
 // redactResult removes credentials from everything a report is built from.
 func redactResult(result *scanner.ScanResult, r *redact.Redactor) {
 	r.Findings(result.Findings)
+	for i := range result.Targets {
+		result.Targets[i] = r.Text(result.Targets[i])
+	}
 	for i := range result.Errors {
 		result.Errors[i] = r.Text(result.Errors[i])
 	}
 	for i := range result.TargetStatus {
 		t := &result.TargetStatus[i]
+		t.URL = r.Text(t.URL)
+		for j := range t.UntestedParameters {
+			t.UntestedParameters[j] = r.Text(t.UntestedParameters[j])
+		}
 		for j := range t.Errors {
 			t.Errors[j] = r.Text(t.Errors[j])
 		}

@@ -62,7 +62,7 @@ func paramPriority(p core.Parameter) int {
 // <dir>/vigil-partial.json. Called after each scan phase so findings
 // from earlier phases survive if a later phase hangs or the process
 // is killed. The partial file is removed on normal scan completion.
-func flushPartialFindings(mu *sync.Mutex, findings *core.Findings, dir string) {
+func flushPartialFindings(mu *sync.Mutex, findings *core.Findings, dir string, redact func(core.Findings)) {
 	if dir == "" {
 		return
 	}
@@ -79,6 +79,17 @@ func flushPartialFindings(mu *sync.Mutex, findings *core.Findings, dir string) {
 	data, err := json.MarshalIndent(snapshot, "", "  ")
 	if err != nil {
 		return
+	}
+	if redact != nil {
+		// Work on a copy: verification still needs the real values.
+		var masked core.Findings
+		if json.Unmarshal(data, &masked) != nil {
+			return
+		}
+		redact(masked)
+		if data, err = json.MarshalIndent(masked, "", "  "); err != nil {
+			return
+		}
 	}
 	_ = os.MkdirAll(dir, 0o700)
 	path := filepath.Join(dir, "vigil-partial.json")

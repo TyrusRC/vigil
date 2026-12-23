@@ -23,7 +23,38 @@ const (
 
 // Redactor removes a fixed set of known secrets, plus whatever sits in
 // credential headers (Cookie, Authorization, X-Api-Key, ...).
-type Redactor struct{ secrets []string }
+type Redactor struct {
+	secrets  []string
+	userinfo []string // "user:password@" of known URLs
+}
+
+// URLs makes the Redactor drop the login part of these URLs wherever it appears.
+func (r *Redactor) URLs(urls ...string) *Redactor {
+	for _, raw := range urls {
+		u, err := url.Parse(raw)
+		if err != nil || u.User == nil {
+			continue
+		}
+		_, rest, _ := strings.Cut(raw, "://")
+		authority := rest
+		if i := strings.IndexAny(rest, "/?#"); i >= 0 {
+			authority = rest[:i]
+		}
+		written := authority[:strings.LastIndex(authority, "@")+1]
+		for _, form := range []string{written, u.User.String() + "@"} {
+			r.userinfo = append(r.userinfo, form, url.QueryEscape(form), url.PathEscape(form))
+		}
+		// A password or a token used as the name can also appear alone.
+		name, password := u.User.Username(), ""
+		if p, ok := u.User.Password(); ok {
+			password = p
+		} else {
+			password = name
+		}
+		r.secrets = append(r.secrets, variants([]string{password}, minConfigured)...)
+	}
+	return r
+}
 
 // New returns a Redactor for the given secret values. Empty and very short
 // values are ignored. A Cookie header is given as a whole and split here.
@@ -90,7 +121,7 @@ func (r *Redactor) finding(f *core.Finding) {
 		observed = append(observed, cookieValues(*s, f.Parameter)...)
 	}
 	secrets := append(append([]string(nil), r.secrets...), variants(observed, minObserved)...)
-	clean := func(s string) string { return replaceAll(maskHeaders(s, f.Parameter), secrets) }
+	clean := func(s string) string { return replaceAll(maskHeaders(r.dropLogins(s), f.Parameter), secrets) }
 
 	for _, s := range fields {
 		*s = clean(*s)
@@ -101,7 +132,16 @@ func (r *Redactor) finding(f *core.Finding) {
 }
 
 // Text redacts the known secrets and credential headers in one string.
-func (r *Redactor) Text(s string) string { return replaceAll(maskHeaders(s, ""), r.secrets) }
+func (r *Redactor) Text(s string) string {
+	return replaceAll(maskHeaders(r.dropLogins(s), ""), r.secrets)
+}
+
+func (r *Redactor) dropLogins(s string) string {
+	for _, login := range r.userinfo {
+		s = strings.ReplaceAll(s, login, "")
+	}
+	return s
+}
 
 func replaceAll(s string, secrets []string) string {
 	for _, v := range secrets {
