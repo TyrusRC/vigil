@@ -67,7 +67,7 @@ func buildScope(targets []string) (*scope.Scope, error) {
 
 // newRedactor collects every credential this scan was given or obtained.
 func newRedactor(targets []string, headers map[string]string, cookies []string, live *session.Session) *redact.Redactor {
-	secrets := []string{loginPass}
+	secrets := []string{loginPass, envOOBToken, fileOOBToken}
 	add := func(h map[string]string) {
 		for k, v := range h {
 			if vigilhttp.IsCredentialHeader(k) {

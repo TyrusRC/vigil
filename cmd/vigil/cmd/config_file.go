@@ -33,6 +33,9 @@ type fileConfig struct {
 	NucleiTags  string   `yaml:"nuclei_tags"`
 	NucleiSev   string   `yaml:"nuclei_severity"`
 
+	OOBServer string `yaml:"oob_server"`
+	OOBToken  string `yaml:"oob_token"`
+
 	LoginURL       string `yaml:"login_url"`
 	LoginUser      string `yaml:"login_user"`
 	LoginPass      string `yaml:"login_pass"`
@@ -80,6 +83,7 @@ func resolveConfigPath(explicit string, exists func(string) bool) (string, bool)
 // its values into the command's flag variables for any flag the user did not
 // set explicitly on the command line.
 func applyConfigFile(cmd *cobra.Command) error {
+	fileOOBServer, fileOOBToken = "", ""
 	path, found := resolveConfigPath(configPath, fileExists)
 	if !found {
 		return nil
@@ -130,6 +134,9 @@ func applyFileConfig(cmd *cobra.Command, fc *fileConfig) error {
 	crawlPages = pickInt(changed("crawl-max-pages"), crawlPages, fc.CrawlPages)
 	nucleiTags = pickString(changed("nuclei-tags"), nucleiTags, fc.NucleiTags)
 	nucleiSev = pickString(changed("nuclei-severity"), nucleiSev, fc.NucleiSev)
+
+	fileOOBServer, fileOOBToken = fc.OOBServer, fc.OOBToken
+	oobServer = pickString(changed("oob-server"), oobServer, fc.OOBServer)
 
 	loginURL = pickString(changed("login-url"), loginURL, fc.LoginURL)
 	loginUser = pickString(changed("login-user"), loginUser, fc.LoginUser)

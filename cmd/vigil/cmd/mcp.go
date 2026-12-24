@@ -34,13 +34,19 @@ Examples:
 
 func init() {
 	rootCmd.AddCommand(mcpCmd)
+	addOOBFlag(mcpCmd)
+	mcpCmd.Flags().StringVar(&configPath, "config", "", oobConfigUsage)
 	mcpCmd.Flags().StringVar(&mcpStateFile, "state-file", "", "Persist scans/targets/settings to this JSON file (and its directory); shared with a running `vigil web` on the same file (default: in-memory only)")
 }
 
 func runMCP(cmd *cobra.Command, _ []string) error {
 	// stdio is a local trust boundary (the agent spawned this process), so no
 	// API key gates it; ToolsProvider still reports host tool availability.
-	svc, err := buildAPIServer(scanRunner{}, mcpStateFile, api.ServerConfig{
+	oobCfg, err := loadOOBSettings(cmd)
+	if err != nil {
+		return err
+	}
+	svc, err := buildAPIServer(scanRunner{oob: oobCfg}, mcpStateFile, api.ServerConfig{
 		Version:       currentVersion(),
 		ToolsProvider: webTools,
 	})

@@ -34,9 +34,13 @@ var (
 )
 
 // scanRunner is the production api.Runner: it drives the real scanner.
-type scanRunner struct{}
+type scanRunner struct {
+	// oob is set by the operator at start-up, never by an API request: a
+	// request choosing the server would also receive the token.
+	oob oobSettings
+}
 
-func (scanRunner) Run(ctx context.Context, req api.ScanRequest) (*scanner.ScanResult, error) {
+func (r scanRunner) Run(ctx context.Context, req api.ScanRequest) (*scanner.ScanResult, error) {
 	s := scanner.New()
 	defer s.Close()
 
@@ -54,6 +58,7 @@ func (scanRunner) Run(ctx context.Context, req api.ScanRequest) (*scanner.ScanRe
 	if err != nil {
 		return nil, fmt.Errorf("configure scanner: %w", err)
 	}
+	r.oob.apply(internalConfig)
 	if req.OnFinding != nil {
 		internalConfig.OnFinding = req.OnFinding
 	}
@@ -65,7 +70,7 @@ func (scanRunner) Run(ctx context.Context, req api.ScanRequest) (*scanner.ScanRe
 	if err := s.AddTarget(req.Target); err != nil {
 		return nil, fmt.Errorf("invalid target: %w", err)
 	}
-	registerTools(s)
+	registerTools(s, internalConfig)
 	return s.Scan(ctx)
 }
 
@@ -87,6 +92,8 @@ Examples:
 
 func init() {
 	rootCmd.AddCommand(webCmd)
+	addOOBFlag(webCmd)
+	webCmd.Flags().StringVar(&configPath, "config", "", oobConfigUsage)
 	webCmd.Flags().IntVarP(&webPort, "port", "p", 8080, "Port to listen on")
 	webCmd.Flags().StringVar(&webListen, "listen", "localhost", "Address to bind to; \"localhost\" binds loopback on both IPv4 and IPv6 (use 0.0.0.0 to expose on all interfaces)")
 	webCmd.Flags().StringVar(&webStateFile, "state-file", "", "Persist scan jobs to this JSON file so they survive a restart (default: in-memory only)")
@@ -117,6 +124,10 @@ func resolveAPIKey() (key string, generated bool) {
 }
 
 func runWeb(cmd *cobra.Command, _ []string) error {
+	oobCfg, err := loadOOBSettings(cmd)
+	if err != nil {
+		return err
+	}
 	apiKey, generatedKey := resolveAPIKey()
 
 	// The console reads and writes the same SQLite database as the CLI. If it
@@ -127,7 +138,7 @@ func runWeb(cmd *cobra.Command, _ []string) error {
 		history = scanHistory{store: store}
 	}
 
-	mux, apiServer, err := buildWebMux(scanRunner{}, api.ServerConfig{
+	mux, apiServer, err := buildWebMux(scanRunner{oob: oobCfg}, api.ServerConfig{
 		APIKey:        apiKey,
 		Version:       currentVersion(),
 		ToolsProvider: webTools,
@@ -262,7 +273,7 @@ func uiHost(listen string) string {
 func webTools() []tools.Tool {
 	s := scanner.New()
 	defer s.Close()
-	registerTools(s)
+	registerTools(s, nil)
 	return s.Tools()
 }
 

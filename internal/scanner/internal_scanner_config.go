@@ -285,6 +285,11 @@ type InternalScanConfig struct {
 
 	// OnFinding is called for each finding as it's discovered (real-time UI).
 	OnFinding func(f *core.Finding)
+
+	// OOBServer is a self-hosted interactsh server; empty means the public
+	// ones. OOBToken authenticates to it and is never logged or serialized.
+	OOBServer string
+	OOBToken  string `json:"-" yaml:"-"`
 }
 
 // DefaultInternalConfig returns a reasonable default configuration.

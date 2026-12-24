@@ -63,11 +63,11 @@ type Options struct {
 	// FollowHostRedirects allows redirects that change the host (-follow-host-redirects).
 	FollowHostRedirects bool
 
-	// InteractshURL is a custom interactsh server URL (-interactsh-url).
+	// InteractshURL is a custom interactsh server URL (-interactsh-server).
 	InteractshURL string
 
-	// InteractshToken is the auth token for a custom interactsh server (-interactsh-token).
-	InteractshToken string
+	// NoInteractsh disables OOB testing (-no-interactsh).
+	NoInteractsh bool
 
 	// Silent suppresses banner / progress output (-silent).
 	Silent bool
@@ -233,11 +233,10 @@ func (n *Nuclei) BuildArgs(req *tools.ToolRequest) []string {
 	if n.options.FollowHostRedirects {
 		args = append(args, "-follow-host-redirects")
 	}
-	if n.options.InteractshURL != "" {
-		args = append(args, "-interactsh-url", n.options.InteractshURL)
-	}
-	if n.options.InteractshToken != "" {
-		args = append(args, "-interactsh-token", n.options.InteractshToken)
+	if n.options.NoInteractsh {
+		args = append(args, "-no-interactsh")
+	} else if n.options.InteractshURL != "" {
+		args = append(args, "-interactsh-server", n.options.InteractshURL)
 	}
 	for k, v := range req.Headers {
 		args = append(args, "-H", fmt.Sprintf("%s: %s", k, v))

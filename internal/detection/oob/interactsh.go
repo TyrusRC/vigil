@@ -89,19 +89,35 @@ func NewClient() (*Client, error) {
 
 // NewClientWithServer creates a new OOB client with a custom server URL.
 func NewClientWithServer(serverURL string) (*Client, error) {
-	opts := client.DefaultOptions
-	if serverURL != "" {
-		opts.ServerURL = serverURL
+	return NewClientWithToken(serverURL, "")
+}
+
+// NewClientWithToken creates a client for a custom server that may require an
+// auth token. An empty serverURL means the public servers. A custom server that
+// cannot be used is an error: there is no fallback to the public ones.
+func NewClientWithToken(serverURL, token string) (*Client, error) {
+	opts, err := clientOptions(serverURL, token)
+	if err != nil {
+		return nil, err
 	}
 
 	interactClient, err := client.New(opts)
 	if err != nil {
-		return nil, fmt.Errorf("failed to create interactsh client: %w", err)
+		if serverURL == "" {
+			return nil, fmt.Errorf("failed to create interactsh client: %w", err)
+		}
+		// The server's reply is part of the error and may echo the token, so
+		// mask it and do not wrap the original.
+		msg := err.Error()
+		if token != "" {
+			msg = strings.ReplaceAll(msg, token, "[redacted]")
+		}
+		return nil, fmt.Errorf("cannot use OOB server %s: %s", opts.ServerURL, msg)
 	}
 
 	c := &Client{
 		client:       interactClient,
-		serverURL:    serverURL,
+		serverURL:    opts.ServerURL,
 		payloads:     make(map[string]*Payload),
 		interactions: make([]*Interaction, 0),
 	}

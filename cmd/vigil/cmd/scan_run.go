@@ -34,6 +34,11 @@ func runScan(cmd *cobra.Command, args []string) error {
 		return err
 	}
 
+	oobCfg, err := resolveOOB(oobNamed(cmd))
+	if err != nil {
+		return err
+	}
+
 	// UI mode: web UI by default, headless for automation (praetor/CI).
 	uitui.AutoDetect()
 	if headlessMode {
@@ -217,6 +222,7 @@ func runScan(cmd *cobra.Command, args []string) error {
 	if safeMode {
 		applySafe(internalConfig, os.Stderr)
 	}
+	oobCfg.apply(internalConfig)
 	internalConfig.Scope = scanScope
 	if ratePerSec > 0 {
 		internalConfig.RateLimitPerSec = ratePerSec
@@ -293,7 +299,7 @@ func runScan(cmd *cobra.Command, args []string) error {
 	}
 
 	if !internalOnly {
-		registerTools(s)
+		registerTools(s, internalConfig)
 	}
 
 	// --timeout is the total run time: verification gets its share up front so
