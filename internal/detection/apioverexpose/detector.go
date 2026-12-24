@@ -76,7 +76,7 @@ func (d *Detector) Detect(ctx context.Context, targetURL string) (*Result, error
 	}
 
 	// Build the detail URL: append /{id} to the list URL.
-	detailURL := strings.TrimRight(targetURL, "/") + "/" + firstID
+	detailURL := core.JoinPath(targetURL, firstID)
 	detailResp, err := d.client.Get(ctx, detailURL)
 	if err != nil || detailResp == nil || detailResp.StatusCode != 200 {
 		return res, nil

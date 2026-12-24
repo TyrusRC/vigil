@@ -22,6 +22,8 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+
+	"github.com/TyrusRC/vigil/internal/core"
 )
 
 // Probe is one tilde-enumeration request signature.
@@ -63,6 +65,7 @@ func Detect(base string, client *http.Client) (Result, error) {
 		client = http.DefaultClient
 	}
 
+	dir := core.DirURL(base)
 	probes := Probes()
 	// Each probe is compared with a control that uses the SAME method and
 	// shape but a prefix that cannot match. Comparing across methods would flag
@@ -70,7 +73,7 @@ func Detect(base string, client *http.Client) (Result, error) {
 	// for an unsupported verb is not an IIS tell).
 	controls := make(map[string]int)
 	for _, p := range probes {
-		code, err := requestStatus(client, p.Method, base+controlPath(p.Path))
+		code, err := requestStatus(client, p.Method, core.JoinPath(dir, controlPath(p.Path)))
 		if err != nil {
 			if p.Method == http.MethodGet {
 				return Result{}, fmt.Errorf("iistilde: control probe failed: %w", err)
@@ -85,7 +88,7 @@ func Detect(base string, client *http.Client) (Result, error) {
 		if !ok {
 			continue
 		}
-		code, err := requestStatus(client, p.Method, base+p.Path)
+		code, err := requestStatus(client, p.Method, core.JoinPath(dir, p.Path))
 		if err != nil {
 			// Network glitch on this probe — skip rather than abort
 			// the whole detector.

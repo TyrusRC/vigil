@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/TyrusRC/vigil/internal/core"
 	"github.com/TyrusRC/vigil/internal/http"
 )
 
@@ -123,9 +124,7 @@ func joinPath(base, hint string) string {
 	if hint == "" {
 		return base
 	}
-	base = strings.TrimRight(base, "/")
-	hint = strings.TrimLeft(hint, "/")
-	return base + "/" + hint
+	return core.JoinPath(base, hint)
 }
 
 // looksLikeConfirmSuccess is the heuristic used to decide whether a

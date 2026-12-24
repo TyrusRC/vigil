@@ -257,7 +257,7 @@ func (n *Nikto) itemToFinding(item niktoItem, target string) *core.Finding {
 	sev := n.classifySeverityByID(item.ID, item.Description)
 	f := core.NewFinding("Web Server Misconfiguration", sev)
 	if item.URL != "" && item.URL != "/" {
-		f.URL = target + item.URL
+		f.URL = core.JoinPath(target, item.URL)
 	} else {
 		f.URL = target
 	}
