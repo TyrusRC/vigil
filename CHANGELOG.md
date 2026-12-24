@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.1.1 - 2026-12-24
+
+### Fixed
+- Path probes no longer land after the target's query or fragment (`/search?q=a/c99.php`), which reported missing files as exposed. Affects sensitive file exposure, IIS tilde, GraphQL endpoint discovery, API over-exposure, password reset, `{{BaseURL}}/...` in templates and Nikto finding URLs.
+- Sensitive file exposure probes the target's directory (`/app/index.php` probes `/app/`) and ignores answers that look like the response for a random, non-existent file.
+
 ## v0.1.0 - 2026-12-24
 
 ### Added

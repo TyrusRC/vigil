@@ -349,9 +349,6 @@ func (d *Detector) Detect(ctx context.Context, targetURL string, opts DetectOpti
 func (d *Detector) DiscoverEndpoints(ctx context.Context, baseURL string) ([]string, error) {
 	discovered := make([]string, 0)
 
-	// Normalize base URL
-	baseURL = strings.TrimSuffix(baseURL, "/")
-
 	for _, endpoint := range CommonEndpoints() {
 		select {
 		case <-ctx.Done():
@@ -359,7 +356,7 @@ func (d *Detector) DiscoverEndpoints(ctx context.Context, baseURL string) ([]str
 		default:
 		}
 
-		testURL := baseURL + endpoint
+		testURL := core.JoinPath(baseURL, endpoint)
 
 		// Send a simple introspection probe
 		body, err := d.BuildGraphQLRequest(`query { __typename }`, nil)

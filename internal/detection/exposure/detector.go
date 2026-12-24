@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -69,8 +70,8 @@ func (d *Detector) Detect(ctx context.Context, target string, opts DetectOptions
 		CategoriesHit: make(map[exposure.Category]int),
 	}
 
-	// Normalize target URL
-	target = strings.TrimSuffix(target, "/")
+	// Files are probed in the target's directory, never after its query.
+	target = core.DirURL(target)
 
 	// Get payloads based on options
 	payloads := d.getPayloads(opts)
@@ -79,6 +80,9 @@ func (d *Detector) Detect(ctx context.Context, target string, opts DetectOptions
 	if opts.MaxChecks > 0 && len(payloads) > opts.MaxChecks {
 		payloads = payloads[:opts.MaxChecks]
 	}
+
+	// What the server returns for a file that cannot exist.
+	baseline := d.baseline(ctx, target)
 
 	// Test each sensitive file path
 	for _, payload := range payloads {
@@ -91,7 +95,7 @@ func (d *Detector) Detect(ctx context.Context, target string, opts DetectOptions
 		result.CheckedFiles++
 
 		// Build URL for the sensitive file
-		fileURL := fmt.Sprintf("%s/%s", target, payload.Path)
+		fileURL := core.JoinPath(target, payload.Path)
 
 		resp, err := d.client.Get(ctx, fileURL)
 		if err != nil {
@@ -99,7 +103,7 @@ func (d *Detector) Detect(ctx context.Context, target string, opts DetectOptions
 		}
 
 		// Check if file is exposed and contains expected content
-		if d.isValidExposure(resp) && d.matchesPatterns(resp.Body, payload.Patterns) {
+		if d.isValidExposure(resp) && d.matchesPatterns(resp.Body, payload.Patterns) && !sameAsBaseline(baseline, resp) {
 			finding := d.createFinding(target, payload, resp)
 			result.Findings = append(result.Findings, finding)
 			result.Vulnerable = true
@@ -114,6 +118,31 @@ func (d *Detector) Detect(ctx context.Context, target string, opts DetectOptions
 	}
 
 	return result, nil
+}
+
+// baseline fetches a random file name from dir. It returns nil unless the
+// server answers 200, i.e. unless it has soft-404 behaviour to compare against.
+func (d *Detector) baseline(ctx context.Context, dir string) *http.Response {
+	name := "vigil-absent-" + strconv.FormatInt(time.Now().UnixNano(), 36)
+	resp, err := d.client.Get(ctx, core.JoinPath(dir, name))
+	if err != nil || resp.StatusCode != 200 {
+		return nil
+	}
+	return resp
+}
+
+// sameAsBaseline reports whether resp looks like the catch-all page: the same
+// content type and nearly the same size. The slack allows for an echoed path or
+// a per-request token.
+func sameAsBaseline(baseline, resp *http.Response) bool {
+	if baseline == nil || baseline.ContentType != resp.ContentType {
+		return false
+	}
+	diff := len(resp.Body) - len(baseline.Body)
+	if diff < 0 {
+		diff = -diff
+	}
+	return diff <= max(64, len(baseline.Body)/20)
 }
 
 // getPayloads returns payloads based on options.
@@ -205,7 +234,7 @@ func (d *Detector) createFinding(target string, payload exposure.Payload, resp *
 	severity := d.mapSeverity(payload.Severity)
 
 	finding := core.NewFinding("Sensitive File Exposure", severity)
-	finding.URL = fmt.Sprintf("%s/%s", target, payload.Path)
+	finding.URL = core.JoinPath(target, payload.Path)
 	finding.Description = fmt.Sprintf("Sensitive file '%s' is publicly accessible: %s",
 		payload.Path, payload.Description)
 

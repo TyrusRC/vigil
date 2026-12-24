@@ -5,6 +5,7 @@ import (
 	"net/url"
 	"strings"
 
+	"github.com/TyrusRC/vigil/internal/core"
 	"github.com/TyrusRC/vigil/internal/templates"
 	"github.com/TyrusRC/vigil/internal/templates/matchers"
 )
@@ -139,6 +140,12 @@ func (e *Executor) buildURL(baseURL, path string) string {
 // interpolate replaces template variables in a string.
 func (e *Executor) interpolate(s string, vars map[string]interface{}) string {
 	result := s
+
+	// "{{BaseURL}}/file" extends the path, so it must not land after a query or
+	// fragment of the target. A bare {{BaseURL}} keeps them.
+	if base, ok := vars["BaseURL"].(string); ok && strings.ContainsAny(base, "?#") {
+		result = strings.ReplaceAll(result, "{{BaseURL}}/", core.JoinPath(base, ""))
+	}
 
 	for k, v := range vars {
 		placeholder := "{{" + k + "}}"
