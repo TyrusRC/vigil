@@ -353,9 +353,9 @@ func (s *InternalScanner) recordInjectionCandidate(targetURL string, param core.
 
 // NewInternalScanner creates a new internal scanner. The constructor
 // instantiates every detector eagerly and brings up the discovery
-// pipeline / headless pool when their feature flags request them. OOB
-// initialization is deferred to scan time (startOOBClientAsync) so the
-// constructor never blocks on network.
+// pipeline / headless pool when their feature flags request them. The public
+// OOB client is started at scan time (startOOBClientAsync); only a custom
+// OOB server is contacted here, so that a broken one is an error.
 func NewInternalScanner(config *InternalScanConfig) (*InternalScanner, error) {
 	if config == nil {
 		config = DefaultInternalConfig()
@@ -382,13 +382,18 @@ func NewInternalScanner(config *InternalScanConfig) (*InternalScanner, error) {
 	}
 	scanner.initDetectors(httpClient, config, techDetector)
 
+	// Before anything else holds resources or sends to a target.
+	if err := scanner.connectCustomOOB(); err != nil {
+		return nil, err
+	}
+
 	if config.EnableDiscovery {
 		scanner.initDiscovery(httpClient)
 	}
 	if config.needsHeadless() {
 		scanner.initHeadless(config)
 	}
-	// OOB client will be initialized lazily during scan if needed
+	// The public OOB client is initialized lazily during the scan
 	// (startOOBClientAsync); this prevents blocking scanner creation.
 	return scanner, nil
 }

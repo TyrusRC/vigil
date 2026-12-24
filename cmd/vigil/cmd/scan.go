@@ -94,6 +94,7 @@ func init() {
 	scanCmd.Flags().BoolVar(&exportDryRun, "export-dry-run", false, "Preview the issues that would be filed without sending them")
 	scanCmd.Flags().BoolVar(&safeMode, "safe", false, "Leave out checks that store data, lock accounts, load the target or contact third parties, and all external tools. Wins over other flags. Not read-only: payloads are still sent (use --profile passive for that)")
 	scanCmd.Flags().BoolVar(&noRedact, "no-redact", false, "Keep credentials (cookies, Authorization, tokens, passwords) in reports instead of masking them")
+	addOOBFlag(scanCmd)
 	scanCmd.Flags().BoolVar(&disableOOB, "no-oob", false, "Disable Out-of-Band (OOB) testing for blind vulnerabilities")
 	scanCmd.Flags().BoolVar(&noDiscovery, "no-discovery", false, "Disable auto-discovery of injectable parameters")
 	scanCmd.Flags().BoolVar(&storageInj, "storage-inj", false, "Enable client-side storage injection testing (requires Chrome)")

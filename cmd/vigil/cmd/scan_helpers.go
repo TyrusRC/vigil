@@ -8,7 +8,6 @@ import (
 
 	"github.com/TyrusRC/vigil/internal/core"
 	"github.com/TyrusRC/vigil/internal/scanner"
-	uitui "github.com/TyrusRC/vigil/internal/tui"
 	"github.com/TyrusRC/vigil/internal/tools/arjun"
 	"github.com/TyrusRC/vigil/internal/tools/commix"
 	"github.com/TyrusRC/vigil/internal/tools/dalfox"
@@ -20,6 +19,7 @@ import (
 	"github.com/TyrusRC/vigil/internal/tools/nuclei"
 	"github.com/TyrusRC/vigil/internal/tools/sqlmap"
 	"github.com/TyrusRC/vigil/internal/tools/wpscan"
+	uitui "github.com/TyrusRC/vigil/internal/tui"
 )
 
 // collectTargets gathers target URLs from CLI args, a file, or stdin.
@@ -73,8 +73,9 @@ func readTargetsFromReader(r *os.File) []string {
 
 // registerTools wires the external tool wrappers (SQLMap, Nuclei) onto
 // the scanner. Tools whose binaries are not on PATH register but
-// gracefully no-op at scan time.
-func registerTools(s *scanner.Scanner) {
+// gracefully no-op at scan time. cfg carries the OOB settings the external
+// tools must follow; nil when only listing the tools.
+func registerTools(s *scanner.Scanner, cfg *scanner.InternalScanConfig) {
 	sqlmapTool := sqlmap.New().WithOptions(sqlmap.Options{
 		Level:   level,
 		Risk:    risk,
@@ -98,6 +99,19 @@ func registerTools(s *scanner.Scanner) {
 			}
 			if nucleiSev != "" {
 				opts.Severity = splitCSV(nucleiSev)
+			}
+			if cfg != nil {
+				opts.NoInteractsh = !cfg.EnableOOB
+				// nuclei does not verify the server's certificate, so it
+				// never gets the token, and without it cannot use the server.
+				switch {
+				case cfg.OOBServer == "":
+				case cfg.OOBToken == "":
+					opts.InteractshURL = cfg.OOBServer
+				case cfg.EnableOOB:
+					opts.NoInteractsh = true
+					fmt.Fprintln(os.Stderr, "[!] nuclei runs without OOB testing: vigil does not pass it the OOB token")
+				}
 			}
 			nucleiTool.WithOptions(opts)
 			s.RegisterTool(nucleiTool)
@@ -189,9 +203,9 @@ func printScanHeader(target string) {
 func filterByConfidence(findings core.Findings, threshold string) core.Findings {
 	rank := map[core.Confidence]int{
 		core.ConfidenceConfirmed: 4,
-		core.ConfidenceHigh:     3,
-		core.ConfidenceMedium:   2,
-		core.ConfidenceLow:      1,
+		core.ConfidenceHigh:      3,
+		core.ConfidenceMedium:    2,
+		core.ConfidenceLow:       1,
 	}
 	minRank := rank[core.Confidence(threshold)]
 	if minRank == 0 {

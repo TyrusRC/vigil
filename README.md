@@ -322,6 +322,41 @@ client, so they still reach their infrastructure. Use `--no-scope` to disable, o
 | `--no-default-excludes` | Keep session-destroying paths (`/logout`, `/delete-account`, …) in scope | off |
 | `--rate N` | Cap outbound requests per second across the whole scan | unlimited |
 
+### Out-of-band server
+
+Blind checks use the public interactsh servers. To keep callback data on your
+own infrastructure, point vigil at a
+[self-hosted interactsh server](https://github.com/projectdiscovery/interactsh):
+
+```sh
+export VIGIL_OOB_TOKEN=...   # only if the server requires a token
+vigil scan --oob-server oob.example.com https://target.example
+vigil web  --oob-server oob.example.com
+```
+
+| Setting | Where |
+|---|---|
+| Server | `--oob-server` (`scan`, `web`, `mcp`) or `oob_server:` in the config file; the flag wins |
+| Token | `VIGIL_OOB_TOKEN` or `oob_token:` in the config file; the env var wins. There is no flag |
+
+- A bare host means `https`. A URL may not carry credentials, a path or a query.
+- The TLS certificate must be valid. Redirects and the https-to-http fallback
+  are not followed. A token over `http` is accepted for loopback only.
+- If the server cannot be used, the scan stops with an error. vigil never falls
+  back to the public servers.
+- `oob_token` is not sent to a different server given with `--oob-server`.
+- A `vigil.yaml` in the working directory is loaded automatically, so check the
+  one in a directory you did not create: its `oob_server` receives the callbacks.
+  `VIGIL_OOB_TOKEN` is never sent to a server named only by such a file; name it
+  with `--config` or `--oob-server`.
+- An external `nuclei` run (`--nuclei`) uses the server only when no token is
+  set, and does not verify its certificate. With a token, `nuclei` runs without
+  OOB testing.
+- `web` and `mcp` take the server at start-up only; API requests cannot set it.
+- `--no-oob`, `--safe` and profiles without OOB leave OOB off.
+- Built-in Nuclei-style templates still fill `{{interactsh-url}}` with the
+  literal placeholder `interact.sh`; they do not use this server.
+
 ### Session keep-alive
 
 When a login is performed (`--login-*`), the session is polled during the scan

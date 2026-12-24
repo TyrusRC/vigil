@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- `--oob-server <host or URL>` on `scan`, `web` and `mcp`, and the `oob_server` config key, use a self-hosted interactsh server for out-of-band testing. Its token comes from `VIGIL_OOB_TOKEN` or the `oob_token` config key. A server that cannot be used stops the scan; there is no fallback to the public servers.
+- `web` and `mcp` accept `--config`, and read `oob_server` / `oob_token` from it or from a `vigil.yaml` in the working directory.
+
+### Changed
+- `--no-oob`, `--safe` and profiles without OOB also pass `-no-interactsh` to an external `nuclei` run (`--nuclei`).
+- With a custom OOB server, `nuclei` gets the server only when no token is set, because it does not verify the certificate; with a token it runs without OOB testing.
+
 ## v0.1.1 - 2026-12-24
 
 ### Fixed

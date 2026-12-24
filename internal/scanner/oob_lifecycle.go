@@ -8,6 +8,26 @@ import (
 	"github.com/TyrusRC/vigil/internal/detection/oob"
 )
 
+// connectCustomOOB registers with the user's own OOB server, if one is set and
+// OOB is enabled. It must not fall back to the public servers: that would send
+// data about the target to a third party.
+func (s *InternalScanner) connectCustomOOB() error {
+	if !s.config.EnableOOB || s.config.OOBServer == "" {
+		return nil
+	}
+	oobClient, err := oob.NewClientWithToken(s.config.OOBServer, s.config.OOBToken)
+	if err != nil {
+		return fmt.Errorf("%w (fix --oob-server / oob_server, or pass --no-oob)", err)
+	}
+	ready := make(chan struct{})
+	close(ready)
+	s.oobClient, s.oobReady = oobClient, ready
+	if s.config.Verbose {
+		fmt.Fprintf(os.Stderr, "[+] OOB testing enabled with URL: %s\n", oobClient.GetURL())
+	}
+	return nil
+}
+
 // startOOBClientAsync starts OOB client initialization in the background.
 // It signals completion via the oobReady channel.
 func (s *InternalScanner) startOOBClientAsync() {
