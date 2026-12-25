@@ -8,7 +8,8 @@
 [![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](#contributing)
 
 A Go-native, CLI web-application security scanner that combines **113
-context-aware native detectors**, **8 third-party tool integrations**
+context-aware native detectors**, **OWASP ZAP in every scan**, **8 further
+tool integrations**
 (SQLMap, Dalfox, Commix, Nikto, WPScan, Katana, Feroxbuster, and an opt-in
 Nuclei binary) with
 **smart auto-dispatch**, a **Nuclei-compatible template engine with full
@@ -45,7 +46,7 @@ well.
 - **XSS with executable-context verification** — reflected XSS payloads are checked for unencoded dangerous characters (`<`, `>`, `"`, `'`) at the reflection point. Filters out HTML-encoded reflections that appear reflected but are not executable.
 - **Link-crawling discovery** — BFS crawl of same-origin pages (default 30), runs all 17 discoverers on each page. Finds form params, hidden inputs, and endpoints on subpages that a root-only fetch misses. Form `action` attributes are resolved to correct endpoint URLs. Query params from crawled link URLs are extracted at zero HTTP cost.
 - **JS endpoint extraction** — parses `fetch()`, `axios.post()`, `$.ajax()`, and `$.post()` patterns in inline and external JavaScript to discover POST body params with JSON content type. Catches SPA/AJAX endpoints invisible to HTML-only discovery.
-- **Reflected-parameter brute-forcer** — probes ~65 common param names via GET, POST form-urlencoded, and POST JSON on the root page. Detects hidden params via value reflection or body-size change.
+- **Reflected-parameter brute-forcer** — probes a list of common param names on the root page: a longer one in batches via GET, a shorter one via POST form-urlencoded and JSON. Names that may change state (`logout`, `reset`, `confirm`, …) are sent only with `--no-default-excludes`. Detects hidden params via value reflection or body-size change.
 - **Content-type negotiation** — during param classification, if form-urlencoded POST returns 500, automatically retries with JSON. Tags the param so all subsequent probes use the correct encoding.
 - **Type-aware sibling defaults** — multi-field forms send realistic values for sibling params (numeric IDs, email format, password format, booleans) instead of a generic "test" that fails validation.
 - **Body-first parameter priority** — body params with semantic names (username, password, email, id) are tested first; single-letter JS query noise tested last. Ensures the most injectable params get tested even under time constraints.
