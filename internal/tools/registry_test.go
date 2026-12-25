@@ -49,13 +49,12 @@ func TestRegistryByName(t *testing.T) {
 func TestRegistryForClass(t *testing.T) {
 	r := NewRegistry([]Tool{
 		&stubTool{name: "sqlmap", available: true},
-		&stubTool{name: "ghauri", available: true},
 		&stubTool{name: "dalfox", available: false},
 	})
 
 	sqliTools := r.ForClass("sqli")
-	if len(sqliTools) != 2 {
-		t.Fatalf("expected 2 sqli tools, got %d", len(sqliTools))
+	if len(sqliTools) != 1 {
+		t.Fatalf("expected 1 sqli tool, got %d", len(sqliTools))
 	}
 
 	xssTools := r.ForClass("xss")

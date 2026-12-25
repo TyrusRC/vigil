@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/TyrusRC/vigil/internal/discovery"
 	"github.com/TyrusRC/vigil/internal/scanner"
 )
 
@@ -97,6 +98,7 @@ var (
 	contentDiscovery     bool
 	contentWordlist      string
 	archiveURLs          bool
+	archiveSources       []string
 	useNucleiBinary      bool
 	internalOnly         bool
 	nucleiTags           string
@@ -213,6 +215,10 @@ func applyCLIFlags(internalConfig *scanner.InternalScanConfig) error {
 	}
 	if archiveURLs {
 		internalConfig.EnableArchiveURLs = true
+		if err := discovery.CheckArchiveSources(archiveSources); err != nil {
+			return fmt.Errorf("--archive-sources: %w", err)
+		}
+		internalConfig.Archive.Sources = archiveSources
 	}
 	if submitForms {
 		internalConfig.SubmitForms = true

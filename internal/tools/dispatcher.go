@@ -18,7 +18,7 @@ import (
 type Dispatcher struct {
 	registry *Registry
 	verbose  bool
-	thorough bool // thorough profile enables extra tools (commix, ghauri, tplmap)
+	thorough bool // thorough profile enables extra tools (commix, feroxbuster, katana)
 }
 
 // NewDispatcher creates a dispatcher backed by a tool registry.
@@ -62,15 +62,11 @@ func (d *Dispatcher) Dispatch(baseReq *ToolRequest, ctx *ScanContext) []ToolTask
 
 	// Thorough profile adds extra scanning + discovery tools
 	if d.thorough {
-		tasks = append(tasks, d.autonomous(baseReq, "ghauri", "thorough: fast SQLi")...)
 		tasks = append(tasks, d.autonomous(baseReq, "commix", "thorough: command injection")...)
-		tasks = append(tasks, d.autonomous(baseReq, "tplmap", "thorough: SSTI detection")...)
 
 		// Discovery tools: feed new endpoints and params into the scan
 		tasks = append(tasks, d.autonomous(baseReq, "feroxbuster", "thorough: directory discovery")...)
-		tasks = append(tasks, d.autonomous(baseReq, "arjun", "thorough: hidden parameter discovery")...)
 		tasks = append(tasks, d.autonomous(baseReq, "katana", "thorough: advanced web crawl")...)
-		tasks = append(tasks, d.autonomous(baseReq, "gau", "thorough: historical URL discovery")...)
 	}
 
 	// ── Focus tasks: additive, pinned to native-flagged candidates ──
@@ -85,13 +81,11 @@ func (d *Dispatcher) Dispatch(baseReq *ToolRequest, ctx *ScanContext) []ToolTask
 		var toolNames []string
 		switch cand.VulnClass {
 		case "sqli":
-			toolNames = []string{"sqlmap", "ghauri"}
+			toolNames = []string{"sqlmap"}
 		case "xss":
 			toolNames = []string{"dalfox"}
 		case "cmdi":
 			toolNames = []string{"commix"}
-		case "ssti":
-			toolNames = []string{"tplmap"}
 		default:
 			continue
 		}
@@ -137,11 +131,6 @@ func (d *Dispatcher) focused(base *ToolRequest, cand InjectionCandidate, toolNam
 
 		switch name {
 		case "sqlmap":
-			req.CustomArgs = append(req.CustomArgs, "-p", cand.Parameter)
-			if cand.DBMS != "" {
-				req.CustomArgs = append(req.CustomArgs, "--dbms="+cand.DBMS)
-			}
-		case "ghauri":
 			req.CustomArgs = append(req.CustomArgs, "-p", cand.Parameter)
 			if cand.DBMS != "" {
 				req.CustomArgs = append(req.CustomArgs, "--dbms="+cand.DBMS)

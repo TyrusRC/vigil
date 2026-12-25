@@ -47,24 +47,48 @@ func TestDiscoverContent(t *testing.T) {
 
 func TestArchiveURLs(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Query().Get("url") != "app.test/*" {
-			t.Errorf("url=%q", r.URL.Query().Get("url"))
+		switch r.URL.Path {
+		case "/cdx/search/cdx":
+			fmt.Fprint(w, "http://app.test:80/item?id=7&token=abc\n"+
+				"https://app.test/item?token=zzz&id=9\n"+
+				"http://app.test/logo.png\n"+
+				"http://other.test/x?a=1\n")
+		case "/collinfo.json":
+			fmt.Fprint(w, `[{"id":"CC-MAIN-2026-01"}]`)
+		case "/CC-MAIN-2026-01-index":
+			fmt.Fprintln(w, `{"url": "http://app.test/about"}`)
+		case "/api/v1/indicators/hostname/app.test/url_list":
+			fmt.Fprint(w, `{"url_list":[{"url":"http://app.test/otx?u=http://evil.test/"},{"url":"http://app.test.evil.test/"}]}`)
+		default:
+			w.WriteHeader(http.StatusTooManyRequests) // urlscan refuses
 		}
-		fmt.Fprint(w, "http://app.test:80/item?id=7&token=abc\n"+
-			"https://app.test/item?token=zzz&id=9\n"+
-			"http://app.test/logo.png\n"+
-			"http://other.test/x?a=1\n"+
-			"http://app.test/about\n")
 	}))
 	defer srv.Close()
+	endpoints := map[string]string{"wayback": srv.URL, "commoncrawl": srv.URL, "otx": srv.URL, "urlscan": srv.URL}
 
-	got, err := ArchiveURLs(context.Background(), vigilhttp.NewClient(), srv.URL, "http://app.test:8080/", 0)
+	got, failed, err := ArchiveURLs(context.Background(), vigilhttp.NewClient(), "http://app.test:8080/", ArchiveOptions{Endpoints: endpoints})
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"http://app.test:8080/item?id=1&token=1", "http://app.test:8080/about"}
+	slices.Sort(got)
+	want := []string{"http://app.test:8080/about", "http://app.test:8080/item?id=1&token=1", "http://app.test:8080/otx?u=1"}
 	if !slices.Equal(got, want) {
 		t.Fatalf("got %v, want %v", got, want)
+	}
+	if len(failed) != 1 || !strings.Contains(failed[0].Error(), "urlscan") {
+		t.Fatalf("failed = %v", failed)
+	}
+
+	got, _, err = ArchiveURLs(context.Background(), vigilhttp.NewClient(), "http://app.test/", ArchiveOptions{Endpoints: endpoints, MaxFound: 1})
+	if err != nil || len(got) != 1 {
+		t.Fatalf("cap: got %v, %v", got, err)
+	}
+	_, _, err = ArchiveURLs(context.Background(), vigilhttp.NewClient(), "http://app.test/", ArchiveOptions{Endpoints: endpoints, Sources: []string{"urlscan"}})
+	if err == nil {
+		t.Fatal("want an error when no source answers")
+	}
+	if CheckArchiveSources([]string{"wayback", "nope"}) == nil {
+		t.Fatal("unknown source accepted")
 	}
 }
 

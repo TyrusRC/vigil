@@ -39,7 +39,7 @@ type Config struct {
 	Store  *scanstore.Store
 	ScanID string
 
-	// Thorough enables extra external tools (ghauri, commix, tplmap)
+	// Thorough enables extra external tools (commix, feroxbuster, katana)
 	// in addition to the core set (sqlmap, dalfox, nikto, nuclei).
 	Thorough bool
 

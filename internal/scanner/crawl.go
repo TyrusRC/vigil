@@ -163,12 +163,15 @@ func (s *InternalScanner) optInURLs(ctx context.Context, seeds []*core.Target, o
 		if s.config.EnableArchiveURLs {
 			// infraClient: the index is a third party, so it gets no credentials.
 			index := s.infraClient.Clone().WithTimeout(archiveTimeout)
-			found, err := discovery.ArchiveURLs(ctx, index, s.config.ArchiveIndexURL, seed.URL(), 0)
+			found, failed, err := discovery.ArchiveURLs(ctx, index, seed.URL(), s.config.Archive)
+			for _, f := range failed {
+				fmt.Fprintf(os.Stderr, "[!] %v\n", f)
+			}
 			if err != nil {
 				onError(seed.URL(), err)
 				continue
 			}
-			fmt.Fprintf(os.Stderr, "[*] Archive index gave %d URL(s) for %s\n", len(found), seed.URL())
+			fmt.Fprintf(os.Stderr, "[*] Archives gave %d URL(s) for %s\n", len(found), seed.URL())
 			out = append(out, found...)
 		}
 	}

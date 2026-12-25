@@ -3,6 +3,7 @@ package scanner
 import (
 	"time"
 
+	"github.com/TyrusRC/vigil/internal/discovery"
 	"github.com/TyrusRC/vigil/internal/core"
 	"github.com/TyrusRC/vigil/internal/detection/subtakeover"
 	"github.com/TyrusRC/vigil/internal/scope"
@@ -187,8 +188,8 @@ type InternalScanConfig struct {
 	// Opt-in URL sources that add scan targets.
 	EnableContentDiscovery bool     // Request likely paths and keep those that exist
 	ContentWords           []string // Replaces the built-in path list when set
-	EnableArchiveURLs      bool     // Ask an archive index (third party) for known URLs
-	ArchiveIndexURL        string   // CDX endpoint; empty uses the Wayback Machine
+	EnableArchiveURLs      bool     // Ask archive services (third parties) for known URLs
+	Archive                discovery.ArchiveOptions
 	CrawlMaxDepth    int  // BFS depth from each seed (0 = seed page only)
 	CrawlMaxPages    int  // Cap on navigated pages (0 = built-in safety limit)
 	SubmitForms      bool // Submit discovered forms with test data during crawl (opt-in)

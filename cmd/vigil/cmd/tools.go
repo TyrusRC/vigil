@@ -3,17 +3,13 @@ package cmd
 import (
 	"fmt"
 
-	"github.com/TyrusRC/vigil/internal/tools/arjun"
 	"github.com/TyrusRC/vigil/internal/tools/commix"
 	"github.com/TyrusRC/vigil/internal/tools/dalfox"
 	"github.com/TyrusRC/vigil/internal/tools/feroxbuster"
-	"github.com/TyrusRC/vigil/internal/tools/gau"
-	"github.com/TyrusRC/vigil/internal/tools/ghauri"
 	"github.com/TyrusRC/vigil/internal/tools/katana"
 	"github.com/TyrusRC/vigil/internal/tools/nikto"
 	"github.com/TyrusRC/vigil/internal/tools/nuclei"
 	"github.com/TyrusRC/vigil/internal/tools/sqlmap"
-	"github.com/TyrusRC/vigil/internal/tools/tplmap"
 	"github.com/TyrusRC/vigil/internal/tools/wpscan"
 	"github.com/spf13/cobra"
 )
@@ -93,24 +89,6 @@ func getRegisteredTools() []toolInfo {
 		description: "Automated OS command injection detection and exploitation",
 	})
 
-	// Ghauri — fast SQLi
-	gh := ghauri.New()
-	tools = append(tools, toolInfo{
-		name:        gh.Name(),
-		version:     gh.Version(),
-		available:   gh.IsAvailable(),
-		description: "Fast SQL injection detection (alternative to sqlmap)",
-	})
-
-	// Tplmap — SSTI
-	tp := tplmap.New()
-	tools = append(tools, toolInfo{
-		name:        tp.Name(),
-		version:     tp.Version(),
-		available:   tp.IsAvailable(),
-		description: "Server-Side Template Injection detection",
-	})
-
 	// Nikto — web server scanner
 	nk := nikto.New()
 	tools = append(tools, toolInfo{
@@ -140,15 +118,6 @@ func getRegisteredTools() []toolInfo {
 		description: "Directory and file discovery via fuzzing (thorough profile)",
 	})
 
-	// Arjun — hidden parameter discovery
-	aj := arjun.New()
-	tools = append(tools, toolInfo{
-		name:        aj.Name(),
-		version:     aj.Version(),
-		available:   aj.IsAvailable(),
-		description: "Hidden HTTP parameter discovery (thorough profile)",
-	})
-
 	// Katana — web crawler
 	kt := katana.New()
 	tools = append(tools, toolInfo{
@@ -156,15 +125,6 @@ func getRegisteredTools() []toolInfo {
 		version:     kt.Version(),
 		available:   kt.IsAvailable(),
 		description: "Advanced web crawler with headless support (thorough profile)",
-	})
-
-	// Gau — historical URL discovery
-	gu := gau.New()
-	tools = append(tools, toolInfo{
-		name:        gu.Name(),
-		version:     gu.Version(),
-		available:   gu.IsAvailable(),
-		description: "Historical URL discovery from Wayback/CommonCrawl/OTX (thorough profile)",
 	})
 
 	return tools
