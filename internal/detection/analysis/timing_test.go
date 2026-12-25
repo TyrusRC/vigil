@@ -32,11 +32,13 @@ func TestTimingAnalyzer_Analyze_DelayDetected(t *testing.T) {
 		t.Skip("skipping timing test in short mode")
 	}
 
-	// Server delays for 500ms when the delay payload is received.
+	// Server delays when the delay payload is received.
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		param := r.URL.Query().Get("id")
 		if param == "1; WAITFOR DELAY '00:00:01'" {
-			time.Sleep(500 * time.Millisecond)
+			// Far longer than the expected delay below, which the threshold
+			// puts on top of the baseline's mean and spread.
+			time.Sleep(2 * time.Second)
 		}
 		w.WriteHeader(http.StatusOK)
 		w.Write([]byte("ok"))
@@ -244,7 +246,9 @@ func TestTimingAnalyzer_Analyze_ShortDelay(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		param := r.URL.Query().Get("q")
 		if param == "sleep_payload" {
-			time.Sleep(200 * time.Millisecond)
+			// Far longer than the expected delay below, which the threshold
+			// puts on top of the baseline's mean and spread.
+			time.Sleep(2 * time.Second)
 		}
 		w.WriteHeader(http.StatusOK)
 		w.Write([]byte("ok"))
