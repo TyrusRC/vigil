@@ -414,3 +414,27 @@ func TestVersionJSON(t *testing.T) {
 		t.Errorf("version = %v", v)
 	}
 }
+
+// TestMissingZAP: ZAP is part of a scan, so a scan without it is not complete,
+// unless the operator said so.
+func TestMissingZAP(t *testing.T) {
+	if testing.Short() {
+		t.Skip("runs full scans")
+	}
+	for _, without := range []bool{false, true} {
+		a := newSite(t, hostA, "/")
+		args := []string{"scan", "--json", "--no-oob", "--safe", "--profile", "passive", "--rate", "400", "--timeout", "8m",
+			"--zap-dir", t.TempDir(), "--skip", "dom-xss,dom-redirect,client-proto-pollution,postmessage", a.url("/")}
+		if without {
+			args = append(args, "--no-zap")
+		}
+		res := runVigil(t, args...)
+		rep := parseReport(t, res)
+		if rep.Complete == nil || *rep.Complete != without {
+			t.Errorf("--no-zap=%v: complete=%v stop_reason=%q %+v", without, rep.Complete, rep.StopReason, rep.Targets)
+		}
+		if !without && (rep.StopReason != "tool_missing" || !strings.Contains(res.stderr, "OWASP ZAP CHECKS DID NOT RUN")) {
+			t.Errorf("stop_reason=%q, stderr: %s", rep.StopReason, tail(res.stderr))
+		}
+	}
+}

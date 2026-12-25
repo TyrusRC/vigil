@@ -202,6 +202,9 @@ func (c *Client) currentCookie() string {
 	return c.cookies
 }
 
+// CurrentCookie returns the Cookie header value the client would send now.
+func (c *Client) CurrentCookie() string { return c.currentCookie() }
+
 // currentTransport returns the transport and timeout built from the current
 // settings.
 func (c *Client) currentTransport() (http.RoundTripper, time.Duration) {

@@ -1,0 +1,82 @@
+package cmd
+
+import (
+	"fmt"
+	"io"
+
+	"github.com/spf13/cobra"
+
+	"github.com/TyrusRC/vigil/internal/scanner"
+	"github.com/TyrusRC/vigil/internal/zap"
+)
+
+var (
+	noZAP       bool
+	zapDir      string
+	zapMemoryMB int
+	zapArchive  string
+)
+
+func addZAPFlags(cmd *cobra.Command) {
+	cmd.Flags().BoolVar(&noZAP, "no-zap", false, "Scan without OWASP ZAP. By default it is part of the scan, and a scan that cannot run it is incomplete")
+	cmd.Flags().StringVar(&zapDir, "zap-dir", "", "Directory of the OWASP ZAP installation (default: $"+zap.EnvDir+", else ~/.vigil/zap)")
+	cmd.Flags().IntVar(&zapMemoryMB, "zap-memory", zap.DefaultMemoryMB, "Java heap limit for OWASP ZAP in MB (512-4096); it uses about 300 MB more in total")
+}
+
+// zapSettings returns how OWASP ZAP takes part in a scan, or nil when the
+// operator turned it off with --no-zap or --internal-only. It must run after
+// --safe has been applied to cfg.
+func zapSettings(internalOnly bool, profile string, cfg *scanner.InternalScanConfig, log io.Writer) (*zap.Settings, error) {
+	if noZAP || internalOnly {
+		fmt.Fprintln(log, "[*] OWASP ZAP is turned off for this scan")
+		return nil, nil
+	}
+	s := &zap.Settings{
+		Dir:              zapDir,
+		MemoryMB:         zapMemoryMB,
+		Passive:          cfg.Safe || profile == "passive",
+		SubmitForms:      cfg.SubmitForms,
+		AllowDestructive: noDefaultExcludes && !cfg.Safe,
+		Log:              log,
+	}
+	switch profile {
+	case "quick":
+		s.Strength = zap.StrengthLow
+	case "thorough":
+		s.Strength = zap.StrengthHigh
+	}
+	return s, s.Validate()
+}
+
+var toolsInstallCmd = &cobra.Command{
+	Use:   "install zap",
+	Short: "Install OWASP ZAP, which is part of every scan",
+	Long: fmt.Sprintf(`Download OWASP ZAP %s from its GitHub release, check its SHA-256 against the
+value built into vigil, and unpack it into ~/.vigil/zap (or --dir).
+
+ZAP needs Java %d or later, which vigil does not install:
+  Debian/Ubuntu  apt install openjdk-17-jre-headless
+  Fedora         dnf install java-17-openjdk-headless
+  macOS          brew install openjdk@17
+or unpack a JRE anywhere and point JAVA_HOME at it.`, zap.Version, zap.MinJava),
+	Args:      cobra.MatchAll(cobra.ExactArgs(1), cobra.OnlyValidArgs),
+	ValidArgs: []string{"zap"},
+	RunE: func(cmd *cobra.Command, _ []string) error {
+		cmd.SilenceUsage = true
+		dir, err := zap.Fetch(cmd.Context(), zapDir, zapArchive)
+		if err != nil {
+			return err
+		}
+		fmt.Fprintf(cmd.OutOrStdout(), "Installed OWASP ZAP %s in %s\n", zap.Version, dir)
+		if _, err := zap.Find(cmd.Context(), dir); err != nil {
+			return err
+		}
+		return nil
+	},
+}
+
+func init() {
+	toolsCmd.AddCommand(toolsInstallCmd)
+	toolsInstallCmd.Flags().StringVar(&zapDir, "dir", "", "Install here instead of ~/.vigil/zap; pass the same directory to scans with --zap-dir or $"+zap.EnvDir)
+	toolsInstallCmd.Flags().StringVar(&zapArchive, "from", "", "Use this local copy of the release archive instead of downloading it")
+}

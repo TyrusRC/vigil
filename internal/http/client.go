@@ -88,6 +88,7 @@ type Client struct {
 	throttle        *throttle
 	cookieSrc       func() string
 	headerSrc       func() map[string]string
+	dial            DialFunc // nil means loopbackDialContext
 	mu              sync.Mutex
 
 	// paramOverride, when set, makes SendPayload route through
@@ -240,11 +241,15 @@ func loopbackDialContext(ctx context.Context, network, addr string) (net.Conn, e
 
 // buildHTTPClient constructs the underlying http.Client.
 func (c *Client) buildHTTPClient() {
+	dial := c.dial
+	if dial == nil {
+		dial = loopbackDialContext
+	}
 	transport := &http.Transport{
 		TLSClientConfig: &tls.Config{
 			InsecureSkipVerify: c.insecure,
 		},
-		DialContext:         loopbackDialContext,
+		DialContext:         dial,
 		MaxIdleConns:        100,
 		MaxConnsPerHost:     20,
 		MaxIdleConnsPerHost: 10,

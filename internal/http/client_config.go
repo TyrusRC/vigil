@@ -3,6 +3,8 @@
 package http
 
 import (
+	"context"
+	"net"
 	"strings"
 	"time"
 
@@ -24,6 +26,7 @@ func (c *Client) Clone() *Client {
 		throttle:        c.throttle,
 		cookieSrc:       c.cookieSrc,
 		headerSrc:       c.headerSrc,
+		dial:            c.dial,
 		paramOverride:   c.paramOverride,
 		siblingParams:   c.siblingParams,
 		recorder:        c.recorder,
@@ -85,6 +88,17 @@ func (c *Client) WithCookies(cookies string) *Client {
 // WithProxy sets the proxy URL.
 func (c *Client) WithProxy(proxyURL string) *Client {
 	c.proxyURL = proxyURL
+	c.rebuildNeeded()
+	return c
+}
+
+// DialFunc opens a connection, like net.Dialer.DialContext.
+type DialFunc func(ctx context.Context, network, addr string) (net.Conn, error)
+
+// WithDialer replaces how connections are opened, to the target or, when a proxy
+// is set, to that proxy.
+func (c *Client) WithDialer(dial DialFunc) *Client {
+	c.dial = dial
 	c.rebuildNeeded()
 	return c
 }

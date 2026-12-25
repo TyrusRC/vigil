@@ -13,6 +13,7 @@ import (
 	"github.com/TyrusRC/vigil/internal/core"
 	"github.com/TyrusRC/vigil/internal/detection/techstack"
 	"github.com/TyrusRC/vigil/internal/tools"
+	"github.com/TyrusRC/vigil/internal/zap"
 )
 
 // Scan executes the scan against all targets.
@@ -75,6 +76,30 @@ func (s *Scanner) Scan(ctx context.Context) (*ScanResult, error) {
 
 	var wg sync.WaitGroup
 	var resultMu sync.Mutex
+
+	// OWASP ZAP runs next to the internal scanner; both share the rate limit.
+	if config.ZAP != nil {
+		client, sc := zapClient(internalScanner, config)
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			ran := runZAP(scanCtx, *config.ZAP, client, sc, targets, status,
+				func(f *core.Finding) {
+					if onFinding != nil {
+						onFinding(f)
+					}
+					findingsChan <- f
+				},
+				func(message string) { errorsChan <- message })
+			resultMu.Lock()
+			defer resultMu.Unlock()
+			if ran {
+				result.ToolsRun++
+			} else {
+				result.ToolsSkipped++
+			}
+		}()
+	}
 
 	// Phase 1: Run internal scanner (discovery + native detection).
 	if enableInternal {
@@ -214,7 +239,9 @@ func (s *Scanner) Scan(ctx context.Context) (*ScanResult, error) {
 	// report shows "N skipped" rather than silently omitting them.
 	for _, t := range registeredTools {
 		if !t.IsAvailable() {
+			resultMu.Lock()
 			result.ToolsSkipped++
+			resultMu.Unlock()
 		}
 	}
 
@@ -298,7 +325,7 @@ func (s *Scanner) Scan(ctx context.Context) (*ScanResult, error) {
 
 	// Native detectors, the template engine and external tools overlap;
 	// merge them by canonical bug identity, not just exact type+URL.
-	result.Findings = result.Findings.Consolidate()
+	result.Findings = zap.Consolidate(result.Findings)
 	for _, f := range result.Findings {
 		f.AssignIdentity() // before Present rewrites the labels
 	}

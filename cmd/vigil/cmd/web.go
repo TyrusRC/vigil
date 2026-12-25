@@ -59,6 +59,9 @@ func (r scanRunner) Run(ctx context.Context, req api.ScanRequest) (*scanner.Scan
 		return nil, fmt.Errorf("configure scanner: %w", err)
 	}
 	r.oob.apply(internalConfig)
+	if transport.ZAP, err = zapSettings(false, cfg.Profile, internalConfig, os.Stderr); err != nil {
+		return nil, err
+	}
 	if req.OnFinding != nil {
 		internalConfig.OnFinding = req.OnFinding
 	}

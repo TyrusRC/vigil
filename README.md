@@ -210,6 +210,8 @@ docker run --rm vigil scan https://example.com
 - *(optional)* a Chromium-based browser for DOM-aware detectors and
   the postMessage probe — `go-rod` auto-downloads one on first use,
   or pass `--chrome-path` to use a system binary.
+- **OWASP ZAP**, a part of every scan: `vigil tools install zap`, plus Java 17+
+  on `PATH` or in `JAVA_HOME`. See [OWASP ZAP](#owasp-zap).
 - *(optional)* `nuclei` and/or `sqlmap` on `PATH` to enable the
   external-tool wrappers. vigil degrades gracefully when they are
   missing.
@@ -398,7 +400,7 @@ Fields a consumer should rely on:
 |---|---|
 | `schema_version`, `engine.version`, `engine.commit` | Report format and the build that wrote it |
 | `complete` | `false` when some planned checks did not run or finish. A finding missing from an incomplete report may still exist |
-| `stop_reason` | `interrupted`, `target_unreachable`, `time_limit`, `error`, `parameter_limit` or `unknown` (a stored scan) |
+| `stop_reason` | `interrupted`, `target_unreachable`, `time_limit`, `error`, `tool_missing`, `parameter_limit` or `unknown` (a stored scan) |
 | `targets[]` | The same per target: `url`, `status` (`complete`, `incomplete`, `not_scanned`), `stop_reason`, `pages`, `errors`, `untested_parameters` |
 | `scan_result.findings[].fingerprint` | Same bug, same value on every run; `id` is random |
 | `scan_result.findings[].class` | Machine id of the finding type; `type` is display text |
@@ -459,6 +461,47 @@ are those with paths that cannot be checked (payload files, extracted values).
 A run is incomplete (`complete: false` in `--summary`, non-zero exit) when the
 engine rejects a selected template or, over `http`, gives up on a target after
 errors or gets no answer from it.
+
+### OWASP ZAP
+
+[OWASP ZAP](https://www.zaproxy.org) (Apache-2.0) runs in every scan, next to
+vigil's own checks. Without ZAP or Java 17+ the scan says so and is reported as
+incomplete (`stop_reason: tool_missing`).
+
+```sh
+vigil tools install zap                    # pinned release, SHA-256 checked, into ~/.vigil/zap
+vigil tools install zap --from ZAP_2.17.1_Core.zip   # offline; same check
+```
+
+| Flag | Description |
+|---|---|
+| `--no-zap` | Scan without ZAP on purpose; the scan can then be complete. `--internal-only` does this too |
+| `--zap-dir DIR` | ZAP installation (default `$VIGIL_ZAP_DIR`, else `~/.vigil/zap`) |
+| `--zap-memory MB` | Java heap limit, 512-4096 (default 1024); the process uses about 300 MB more |
+
+| Scan | ZAP does | Methods |
+|---|---|---|
+| `--safe`, `--profile passive` | follows links and inspects the answers; no attacks | GET, HEAD |
+| default | also attacks query parameters and paths, with rules that neither store data nor load the target | + OPTIONS |
+| `--submit-forms` | also fills in and attacks forms | + POST |
+
+- ZAP reaches targets only through a proxy inside vigil, and does not start
+  scanning until a probe request has arrived there. The proxy allows the target
+  hosts and `--scope-host` only, keeps each host at the address it had first,
+  applies `--exclude-path` and the rate limit, and refuses links that delete, log
+  out, unsubscribe and the like (unless `--no-default-excludes`, which `--safe`
+  overrides). With `--proxy` it sends everything on to that proxy, which then
+  resolves the names.
+- ZAP sends at most 30 requests per second (10 when it does not attack), within
+  the scan's `--rate`. It stops after an hour (20 minutes) and the scan is then
+  incomplete.
+- Its API listens on loopback with a random key. Updates and telemetry are off,
+  and its files are deleted when the scan ends or is stopped.
+- Findings have `tool: zap`. One that vigil also found is merged into vigil's
+  finding, with `zap` in `metadata.detected_by`.
+- Not run, because the proxy or rate limit would make them wrong or they are not
+  safe: Heartbleed, cloud metadata, time-based, persistent XSS, denial of service
+  and Log4Shell rules. `--data` requests and API definitions are not passed to ZAP.
 
 ### Headless / DOM
 
