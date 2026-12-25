@@ -8,9 +8,9 @@
 [![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](#contributing)
 
 A Go-native, CLI web-application security scanner that combines **113
-context-aware native detectors**, **12 third-party tool integrations**
-(SQLMap, Dalfox, Commix, Ghauri, Nikto, WPScan, Tplmap, Arjun, Katana, gau,
-Feroxbuster, and an opt-in Nuclei binary) with
+context-aware native detectors**, **8 third-party tool integrations**
+(SQLMap, Dalfox, Commix, Nikto, WPScan, Katana, Feroxbuster, and an opt-in
+Nuclei binary) with
 **smart auto-dispatch**, a **Nuclei-compatible template engine with full
 protocol parity**, a **headless-browser pool** for DOM- and origin-aware
 checks, and a **native SAST engine** (secret scanning, SCA, config
@@ -426,6 +426,30 @@ An incomplete scan still exits with code 0; read `complete`.
 | `--nuclei-tags LIST` | Tag filter forwarded to Nuclei (`cve,rce`) |
 | `--nuclei-severity LIST` | Severity filter (`high,critical`) |
 
+### Finding more to test
+
+| Flag | Description |
+|---|---|
+| `--content-discovery` | Request a built-in list of common paths (`--content-wordlist FILE` replaces it) and scan the ones that exist. GET only |
+| `--archive-urls` | Also scan URLs that Wayback Machine, Common Crawl, OTX and URLScan have recorded for the target host (`--archive-sources` picks). Sends the host name to those services; parameter values are replaced; off under `--safe` |
+
+### Running Nuclei templates with the Nuclei engine
+
+`vigil templates` runs signed templates with the embedded Nuclei engine, one
+protocol per run, and writes matches as Nuclei JSON lines.
+
+```bash
+vigil templates --templates ./nuclei-templates --level standard --error-log errors.jsonl https://app.example.com
+vigil templates --templates ./nuclei-templates --protocol ssl -l hostports.txt
+```
+
+`--level` is `light` (exposures, technologies), `standard` (adds CVEs),
+`maximum` or `custom` (every vetted HTTP directory, with `--severity` and
+`--tags`). Unsigned templates never run; set `NUCLEI_USER_CERTIFICATE` to trust
+your own. Templates that are intrusive by id, tag or content, leave the target,
+or need an out-of-band server (without `--oob-server`) are left out. Redirects
+are not followed.
+
 ### Headless / DOM
 
 | Flag | Description |
@@ -808,14 +832,14 @@ vigil scan https://api.example.com/v1/users/42 \
 
 ## External tool integrations
 
-vigil ships 113 in-process detectors plus 8 external tool wrappers. The
+vigil ships 113 in-process detectors plus external tool wrappers. The
 **smart dispatcher** runs tools automatically based on what the native
 detectors discover — no manual tool selection needed.
 
 **Two modes run together:**
 - **Autonomous** — core tools (SQLMap, Dalfox, Nikto) always run (Nuclei only with `--nuclei`)
   at full strength with their own crawl and parameter mining. WPScan runs
-  when WordPress is detected. Ghauri/Commix/Tplmap run in thorough mode.
+  when WordPress is detected.
 - **Focused** — when the native scanner confirms a vulnerability, the
   dispatcher launches a pinned tool run on that exact parameter with
   context hints (e.g., `sqlmap -p username --dbms=PostgreSQL`). Focused
@@ -830,8 +854,6 @@ detectors discover — no manual tool selection needed.
 | **Nikto** | wrapped | Web server misconfig, outdated software, sensitive files | Always (autonomous) |
 | **WPScan** | wrapped | WordPress plugin/theme/core CVEs | When WordPress detected |
 | **Commix** | wrapped | OS command injection exploitation | Thorough + focused |
-| **Ghauri** | wrapped | Fast SQLi detection (sqlmap alternative) | Thorough + focused |
-| **Tplmap** | wrapped | SSTI template engine detection | Thorough + focused |
 
 `vigil tools list` shows availability and version. `vigil tools check`
 runs a health check. Missing binaries are not fatal — the scan proceeds
@@ -965,7 +987,7 @@ flowchart LR
     Detection -->|injection candidates| Dispatcher[Smart Dispatcher]
     Scanner --> Templates[Nuclei template engine]
     Dispatcher -->|autonomous| Tools[SQLMap · Dalfox · Nikto]
-    Dispatcher -->|focused -p param --dbms| SQLMap[SQLMap / Ghauri]
+    Dispatcher -->|focused -p param --dbms| SQLMap[SQLMap]
     Dispatcher -->|focused -p param| Dalfox[Dalfox / Commix]
     Templates -->|HTTP · DNS · File · Headless · Workflow| HTTP
     Scanner --> Tools[External tools]
