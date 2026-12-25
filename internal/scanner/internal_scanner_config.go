@@ -255,6 +255,9 @@ type InternalScanConfig struct {
 	// builds it from --scope-host / --include-path / --exclude-path, defaulting
 	// the host allowlist to the target host.
 	Scope *scope.Scope
+	// AllowDestructive lets discovery guess parameter names that may change
+	// state, such as logout or reset.
+	AllowDestructive bool
 
 	// RateLimitPerSec caps outbound requests per second across the whole scan.
 	// Zero (the default) means unlimited. The CLI sets it from --rate.

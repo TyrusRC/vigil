@@ -1,6 +1,9 @@
 package cmd
 
 import (
+	"io"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -49,5 +52,26 @@ func TestExcludedForAny(t *testing.T) {
 func TestTemplateRootsNeedsTheBundleLayout(t *testing.T) {
 	if _, err := templateRoots(t.TempDir(), "standard", "http"); err == nil {
 		t.Error("an empty bundle must be an error")
+	}
+}
+
+// A run that could not cover its target must not look complete.
+func TestTemplatesIncompleteRunFails(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	saved := templatesOpts
+	defer func() { templatesOpts = saved }()
+	templatesOpts.protocol, templatesOpts.level = "http", "light"
+	templatesOpts.templates = "../../../internal/nucleirun/testdata/bundle"
+	templatesOpts.summary = filepath.Join(t.TempDir(), "summary.json")
+
+	c := &cobra.Command{}
+	c.SetOut(io.Discard)
+	err := runTemplates(c, []string{"http://127.0.0.1:1"})
+	if err == nil || !strings.Contains(err.Error(), "incomplete") {
+		t.Fatalf("got %v", err)
+	}
+	got, err := os.ReadFile(templatesOpts.summary)
+	if err != nil || !strings.Contains(string(got), `"complete":false`) {
+		t.Errorf("summary %s, %v", got, err)
 	}
 }

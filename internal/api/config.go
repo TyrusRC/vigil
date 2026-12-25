@@ -171,6 +171,8 @@ func (c *ScanConfig) Build() (*scanner.Config, *scanner.InternalScanConfig, erro
 		internal.EnableTimeBasedSQLi = *c.TimeBasedSQLi
 	}
 
+	internal.AllowDestructive = c.NoDefaultExcludes
+
 	// Focus.
 	internal.OnlyTests = c.OnlyTests
 	internal.OnlyParams = c.OnlyParams

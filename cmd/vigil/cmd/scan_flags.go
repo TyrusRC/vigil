@@ -162,6 +162,7 @@ func applyCLIFlags(internalConfig *scanner.InternalScanConfig) error {
 		internalConfig.OnlyTests = onlyTests
 	}
 	applySpeed(internalConfig)
+	internalConfig.AllowDestructive = noDefaultExcludes
 	if len(onlyParams) > 0 {
 		internalConfig.OnlyParams = onlyParams
 	}

@@ -287,7 +287,7 @@ func (s *InternalScanner) initDiscovery(httpClient *http.Client) {
 	pipeline.Register(discovery.NewMultipartDiscoverer())
 	pipeline.Register(discovery.NewOpenAPIDiscoverer().WithClient(httpClient))
 	pipeline.Register(discovery.NewGraphQLIntrospectionDiscoverer().WithClient(httpClient))
-	pipeline.Register(discovery.NewReflectedParamDiscoverer().WithClient(httpClient))
+	pipeline.Register(discovery.NewReflectedParamDiscoverer().WithClient(httpClient).WithDestructive(s.config != nil && s.config.AllowDestructive))
 	pipeline.Register(discovery.NewJSFetchDiscoverer().WithClient(httpClient))
 	pipeline.Register(discovery.NewJSAPIDiscoverer().WithClient(httpClient))
 	s.discoveryPipeline = pipeline

@@ -6,9 +6,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/url"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -19,7 +21,11 @@ import (
 	nuclei "github.com/projectdiscovery/nuclei/v3/lib"
 	"github.com/projectdiscovery/nuclei/v3/pkg/catalog/config"
 	"github.com/projectdiscovery/nuclei/v3/pkg/output"
+	"github.com/projectdiscovery/nuclei/v3/pkg/protocols/common/contextargs"
+	"github.com/projectdiscovery/nuclei/v3/pkg/protocols/common/hosterrorscache"
 	updateutils "github.com/projectdiscovery/utils/update"
+
+	vigilhttp "github.com/TyrusRC/vigil/internal/http"
 )
 
 // Options configures a run. The zero value of an optional field is safe.
@@ -55,6 +61,67 @@ type Summary struct {
 	// missing or wrong signature.
 	Rejected []string
 	Matches  int
+	// SkippedHosts are targets the engine gave up on after errors, or that
+	// answered no request: templates did not test them.
+	SkippedHosts []string
+}
+
+// ValidateProxy rejects a proxy the engine cannot use. It would ignore such a
+// setting and connect directly.
+func ValidateProxy(proxy string) error {
+	if proxy == "" {
+		return nil
+	}
+	if err := vigilhttp.ValidateProxy(proxy); err != nil {
+		return err
+	}
+	u, err := url.Parse(proxy)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https" && u.Scheme != "socks5") {
+		return fmt.Errorf("invalid proxy URL %q: use http, https or socks5", proxy)
+	}
+	return nil
+}
+
+// skipTracker watches the engine's host error cache, which sees the outcome of
+// every HTTP request, for targets that were not tested.
+type skipTracker struct {
+	hosterrorscache.CacheInterface
+	mu                       sync.Mutex
+	hosts, failed, succeeded map[string]bool
+}
+
+func (s *skipTracker) MarkFailedOrRemove(protoType string, ctx *contextargs.Context, err error) {
+	s.CacheInterface.MarkFailedOrRemove(protoType, ctx, err)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err != nil {
+		s.failed[ctx.MetaInput.Input] = true
+	} else {
+		s.succeeded[ctx.MetaInput.Input] = true
+	}
+}
+
+// skipped lists the targets given up on and those where every request failed.
+func (s *skipTracker) skipped() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	all := maps.Clone(s.hosts)
+	for h := range s.failed {
+		if !s.succeeded[h] {
+			all[h] = true
+		}
+	}
+	return slices.Sorted(maps.Keys(all))
+}
+
+func (s *skipTracker) Check(protoType string, ctx *contextargs.Context) bool {
+	skip := s.CacheInterface.Check(protoType, ctx)
+	if skip {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		s.hosts[ctx.MetaInput.Input] = true
+	}
+	return skip
 }
 
 const (
@@ -116,6 +183,13 @@ func Run(ctx context.Context, opts Options) (Summary, error) {
 			// They would be copied into results and the error log.
 			return summary, errors.New("a target holds credentials: send them as a header instead")
 		}
+	}
+	if err := ValidateProxy(opts.Proxy); err != nil {
+		return summary, err
+	}
+	// The scheme is matched by prefix below.
+	if u, err := url.Parse(opts.Proxy); err == nil {
+		opts.Proxy = u.String()
 	}
 	root, err := filepath.Abs(opts.Root)
 	if err != nil {
@@ -192,6 +266,14 @@ func Run(ctx context.Context, opts Options) (Summary, error) {
 	}
 	defer engine.Close()
 
+	// Before the templates are loaded: each takes a copy of these options.
+	var tracker *skipTracker
+	if executer := engine.GetExecuterOptions(); executer.HostErrorsCache != nil {
+		tracker = &skipTracker{CacheInterface: executer.HostErrorsCache,
+			hosts: map[string]bool{}, failed: map[string]bool{}, succeeded: map[string]bool{}}
+		executer.HostErrorsCache = tracker
+	}
+
 	if err := engine.LoadAllTemplates(); err != nil {
 		return summary, fmt.Errorf("load templates: %w", err)
 	}
@@ -213,6 +295,9 @@ func Run(ctx context.Context, opts Options) (Summary, error) {
 	var mu sync.Mutex
 	var writeErr error
 	err = engine.ExecuteCallbackWithCtx(ctx, func(event *output.ResultEvent) {
+		if !event.MatcherStatus && event.Error != "" {
+			return // the engine's notice of a skipped host, not a match
+		}
 		if opts.InScope != nil && !opts.InScope(locationOf(event)) {
 			return
 		}
@@ -236,6 +321,9 @@ func Run(ctx context.Context, opts Options) (Summary, error) {
 		}
 		summary.Matches++
 	})
+	if tracker != nil {
+		summary.SkippedHosts = tracker.skipped()
+	}
 	return summary, errors.Join(err, writeErr)
 }
 

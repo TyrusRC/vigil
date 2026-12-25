@@ -23,7 +23,7 @@ var templatesOpts struct {
 	extra, severities, tags, excludeTags, scopeHosts, excludePaths, headers, denyHosts         []string
 	protocol, level                                                                            string
 	rate, threads                                                                              int
-	restrictLocal, dryRun                                                                      bool
+	restrictLocal, allowPost, dryRun                                                           bool
 }
 
 var templatesCmd = &cobra.Command{
@@ -36,7 +36,14 @@ Only signed templates run. To trust your own signature, set
 NUCLEI_USER_CERTIFICATE to the public certificate (a certificate left in
 nuclei's keys directory is trusted too). Templates that change or
 run something on a target, flood it or log in with default credentials never
-run, and no out-of-band server is contacted unless --oob-server names one.`,
+run, and no out-of-band server is contacted unless --oob-server names one.
+
+The light and standard levels send only GET and HEAD requests; templates that
+also POST run with --allow-post, or at the maximum and custom levels.
+
+A run is incomplete, and exits non-zero, when the engine rejects a selected
+template or, over http, gives up on a target after errors or gets no answer
+from it.`,
 	Example: `  vigil templates --templates ./nuclei-templates --level light https://app.example.com
   vigil templates --templates ./nuclei-templates --protocol dns -l names.txt`,
 	Args:          cobra.MaximumNArgs(1),
@@ -53,6 +60,7 @@ func init() {
 	f.StringArrayVar(&o.extra, "extra-templates", nil, "Template file or directory to run whole, whatever the level (repeatable)")
 	f.StringVar(&o.protocol, "protocol", "http", "Protocol: http, dns or ssl")
 	f.StringVar(&o.level, "level", "standard", "light, standard, maximum or custom")
+	f.BoolVar(&o.allowPost, "allow-post", false, "Also run templates that send POST or other methods at the light and standard levels; they can change data")
 	f.StringSliceVar(&o.severities, "severity", nil, "Only these severities")
 	f.StringSliceVar(&o.tags, "tags", nil, "Only templates with one of these tags")
 	f.StringSliceVar(&o.excludeTags, "exclude-tags", nil, "Also leave out these tags")
@@ -105,6 +113,9 @@ func runTemplates(cmd *cobra.Command, args []string) error {
 	if o.proxy != "" && (o.protocol != "http" || o.restrictLocal || len(o.denyHosts) > 0) {
 		return fmt.Errorf("--proxy only carries http, and cannot be combined with --restrict-local or --exclude-host")
 	}
+	if err := nucleirun.ValidateProxy(o.proxy); err != nil {
+		return fmt.Errorf("--proxy: %w", err)
+	}
 	guard, err := templateScope(targets, o.scopeHosts, o.excludePaths)
 	if err != nil {
 		return err
@@ -121,6 +132,7 @@ func runTemplates(cmd *cobra.Command, args []string) error {
 		Tags:        o.tags,
 		ExcludeTags: o.excludeTags,
 		AllowOOB:    o.oobServer != "",
+		AllowPOST:   o.allowPost || o.level == string(nucleirun.Maximum) || o.level == string(nucleirun.Custom),
 		Excluded:    excludedForAny(guard, targets),
 	}
 	if o.denyFile != "" {
@@ -179,7 +191,13 @@ func runTemplates(cmd *cobra.Command, args []string) error {
 	if n := len(summary.Rejected); n > 0 {
 		fmt.Fprintf(os.Stderr, "[!] %d templates not loaded by the engine (unsigned, wrong signature or invalid)\n", n)
 	}
+	if n := len(summary.SkippedHosts); n > 0 {
+		fmt.Fprintf(os.Stderr, "[!] %d targets given up on after errors: %s\n", n, strings.Join(summary.SkippedHosts, ", "))
+	}
 	fmt.Fprintf(os.Stderr, "[+] %d templates run, %d matches\n", summary.Loaded, summary.Matches)
+	if runErr == nil && len(summary.Rejected)+len(summary.SkippedHosts) > 0 {
+		runErr = fmt.Errorf("incomplete run: %d templates rejected, %d targets skipped", len(summary.Rejected), len(summary.SkippedHosts))
+	}
 	if o.summary != "" {
 		if err := writeSummary(o.summary, selection, summary, runErr == nil); err != nil {
 			return err
@@ -219,7 +237,7 @@ func writeSummary(path string, selection nucleirun.Selection, summary nucleirun.
 	enc := json.NewEncoder(f)
 	err = enc.Encode(map[string]any{
 		"complete": complete, "selected": ids, "loaded": summary.Loaded,
-		"rejected": summary.Rejected, "dropped": selection.Dropped, "matches": summary.Matches,
+		"rejected": summary.Rejected, "skipped_hosts": summary.SkippedHosts, "dropped": selection.Dropped, "matches": summary.Matches,
 	})
 	return joinClose(err, f)
 }

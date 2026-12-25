@@ -12,7 +12,28 @@ import (
 // value is reflected in the response. This catches hidden query parameters
 // that aren't exposed via HTML forms or links.
 type ReflectedParamDiscoverer struct {
-	client *http.Client
+	client      *http.Client
+	destructive bool
+}
+
+// stateChanging are names that may make an application act on sight.
+var stateChanging = map[string]bool{}
+
+func init() {
+	for _, n := range strings.Fields("logout logoff signout reset disable enable confirm activate deactivate delete remove destroy revoke register signup invite verify unsubscribe purge drop cancel approve") {
+		stateChanging[n] = true
+	}
+}
+
+// WithDestructive also sends parameter names that may change state.
+func (r *ReflectedParamDiscoverer) WithDestructive(allow bool) *ReflectedParamDiscoverer {
+	r.destructive = allow
+	return r
+}
+
+// sends reports whether a guessed name may be sent.
+func (r *ReflectedParamDiscoverer) sends(name string) bool {
+	return r.destructive || !stateChanging[name]
 }
 
 // NewReflectedParamDiscoverer creates a new ReflectedParamDiscoverer.
@@ -75,6 +96,9 @@ func (r *ReflectedParamDiscoverer) Discover(ctx context.Context, targetURL strin
 	}
 
 	for _, name := range commonParams {
+		if !r.sends(name) {
+			continue
+		}
 		select {
 		case <-ctx.Done():
 			return params, nil
