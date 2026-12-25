@@ -6,12 +6,17 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/TyrusRC/vigil/internal/core"
 	"github.com/TyrusRC/vigil/internal/crawl"
+	"github.com/TyrusRC/vigil/internal/discovery"
 	"github.com/TyrusRC/vigil/internal/discovery/spa"
 	vigilhttp "github.com/TyrusRC/vigil/internal/http"
 )
+
+// archiveTimeout is how long an archive index may take to answer.
+const archiveTimeout = 30 * time.Second
 
 // httpFetcher adapts the scanner's HTTP client to crawl.Fetcher, returning a
 // body only for HTML responses so the state-aware crawler ignores assets.
@@ -75,7 +80,9 @@ func (s *InternalScanner) stateCrawlURLs(ctx context.Context, seed string, scanC
 	if s.config.SubmitForms {
 		cr.FormPostFetcher = &httpPostFetcher{client: client}
 	}
-	return cr.Crawl(ctx, []string{seed}).Endpoints
+	// Sitemap entries are extra starting points; the request cap still applies.
+	seeds := append([]string{seed}, discovery.SitemapURLs(ctx, client, seed, s.config.CrawlMaxPages)...)
+	return cr.Crawl(ctx, seeds).Endpoints
 }
 
 // CrawlURLs drives the headless browser to discover same-origin routes
@@ -125,6 +132,8 @@ func expandWithCrawl(ctx context.Context, s *InternalScanner, seeds []*core.Targ
 		}
 	}
 
+	discovered = append(discovered, s.optInURLs(ctx, seeds, onError)...)
+
 	// A crawl also returns links and form actions it did not request, such as a
 	// logout form. They are not pages to scan.
 	discovered = slices.DeleteFunc(discovered, func(u string) bool { return !s.config.Scope.InScope(u) })
@@ -136,6 +145,34 @@ func expandWithCrawl(ctx context.Context, s *InternalScanner, seeds []*core.Targ
 		fmt.Fprintf(os.Stderr, "[*] Crawl discovered %d additional URL(s)\n", len(merged)-len(seeds))
 	}
 	return merged
+}
+
+// optInURLs runs the URL sources the user asked for by flag.
+func (s *InternalScanner) optInURLs(ctx context.Context, seeds []*core.Target, onError func(seed string, err error)) []string {
+	var out []string
+	for _, seed := range seeds {
+		if s.config.EnableContentDiscovery {
+			opts := discovery.ContentOptions{Words: s.config.ContentWords}
+			if s.config.Scope != nil {
+				opts.InScope = s.config.Scope.InScope
+			}
+			found := discovery.DiscoverContent(ctx, s.client, seed.URL(), opts)
+			fmt.Fprintf(os.Stderr, "[*] Content discovery found %d path(s) under %s\n", len(found), seed.URL())
+			out = append(out, found...)
+		}
+		if s.config.EnableArchiveURLs {
+			// infraClient: the index is a third party, so it gets no credentials.
+			index := s.infraClient.Clone().WithTimeout(archiveTimeout)
+			found, err := discovery.ArchiveURLs(ctx, index, s.config.ArchiveIndexURL, seed.URL(), 0)
+			if err != nil {
+				onError(seed.URL(), err)
+				continue
+			}
+			fmt.Fprintf(os.Stderr, "[*] Archive index gave %d URL(s) for %s\n", len(found), seed.URL())
+			out = append(out, found...)
+		}
+	}
+	return out
 }
 
 // mergeDiscoveredTargets returns the seed targets plus any discovered URLs

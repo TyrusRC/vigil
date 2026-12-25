@@ -183,6 +183,12 @@ type InternalScanConfig struct {
 	// seed target and scans them too.
 	EnableSPACrawl   bool // Crawl SPA routes via headless browser (default false)
 	EnableStateCrawl bool // State-aware HTTP crawl (no browser); dedups by page-state fingerprint
+
+	// Opt-in URL sources that add scan targets.
+	EnableContentDiscovery bool     // Request likely paths and keep those that exist
+	ContentWords           []string // Replaces the built-in path list when set
+	EnableArchiveURLs      bool     // Ask an archive index (third party) for known URLs
+	ArchiveIndexURL        string   // CDX endpoint; empty uses the Wayback Machine
 	CrawlMaxDepth    int  // BFS depth from each seed (0 = seed page only)
 	CrawlMaxPages    int  // Cap on navigated pages (0 = built-in safety limit)
 	SubmitForms      bool // Submit discovered forms with test data during crawl (opt-in)

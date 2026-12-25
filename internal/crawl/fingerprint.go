@@ -88,6 +88,10 @@ func extractLinks(htmlBody string) []string {
 			if href, ok := attrValue(n, "href"); ok && strings.TrimSpace(href) != "" {
 				links = append(links, href)
 			}
+		case "frame", "iframe":
+			if src, ok := attrValue(n, "src"); ok && strings.TrimSpace(src) != "" {
+				links = append(links, src)
+			}
 		case "meta":
 			equiv, _ := attrValue(n, "http-equiv")
 			if strings.EqualFold(equiv, "refresh") {
