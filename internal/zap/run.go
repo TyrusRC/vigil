@@ -1,6 +1,7 @@
 package zap
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -29,6 +30,8 @@ const (
 	activeTime  = time.Hour
 	// collectTime is kept back for reading the alerts.
 	collectTime = 2 * time.Minute
+	// lateTime is for reading them after an interrupt. Supervisors kill soon.
+	lateTime = 4 * time.Second
 
 	spiderDepth    = 5
 	spiderChildren = 50 // per node of the site tree
@@ -102,8 +105,9 @@ type Result struct {
 }
 
 // Run scans the targets with ZAP. Whatever way it returns, ZAP is gone and its
-// files are deleted. An error means there is no result; it wraps ErrMissing when
-// ZAP is not installed.
+// files are deleted. The error wraps ErrMissing when ZAP is not installed. When
+// ctx ends during the scan, all traffic stops at once and Run returns ctx's error
+// together with what ZAP had found.
 func Run(ctx context.Context, job Job) (*Result, error) {
 	if err := job.Validate(); err != nil {
 		return nil, err
@@ -130,15 +134,21 @@ func Run(ctx context.Context, job Job) (*Result, error) {
 		memory = DefaultMemoryMB
 	}
 	job.logf("starting OWASP ZAP %s (heap limit %d MB)", Version, memory)
-	z, err := startProcess(ctx, install, proxy, memory, job.Client.PublicIdentity()["User-Agent"])
+	z, err := startProcess(ctx, install, proxy, memory)
 	if err != nil {
 		return nil, err
 	}
 	defer z.stop()
 
-	s := &session{Job: job, api: z.api, exited: z.exited}
+	s := &session{Job: job, api: z.api, exited: z.exited, hide: hider(proxy.token, job.Client.PublicIdentity()["User-Agent"])}
+	if err := s.introduce(ctx, proxy); err != nil {
+		return nil, fmt.Errorf("configure ZAP: %w", err)
+	}
 	if err := s.verifyProxy(ctx, proxy); err != nil {
 		return nil, err
+	}
+	if err := s.forget(ctx); err != nil {
+		return nil, fmt.Errorf("configure ZAP: %w", err)
 	}
 
 	if d, ok := ctx.Deadline(); ok {
@@ -152,7 +162,12 @@ func Run(ctx context.Context, job Job) (*Result, error) {
 	err = s.scan(work)
 	switch {
 	case ctx.Err() != nil:
-		return nil, ctx.Err()
+		// The proxy closed with ctx, so ZAP cannot send anything any more.
+		late, cancel := context.WithTimeout(context.WithoutCancel(ctx), lateTime)
+		defer cancel()
+		result.Findings, _ = s.findings(late)
+		result.Traffic = proxy.Traffic()
+		return result, ctx.Err()
 	case err != nil && work.Err() != nil:
 		result.TimedOut = true
 		_ = s.call(ctx, "spider/action/stopAllScans", nil)
@@ -160,7 +175,9 @@ func Run(ctx context.Context, job Job) (*Result, error) {
 	case err != nil:
 		return nil, s.explain(err, z.output)
 	}
-	if result.Findings, err = s.findings(ctx); err != nil {
+	if result.Findings, err = s.findings(ctx); ctx.Err() != nil {
+		return result, ctx.Err()
+	} else if err != nil {
 		return nil, s.explain(err, z.output)
 	}
 	if len(result.Findings) == maxFindings {
@@ -187,6 +204,14 @@ type session struct {
 	Job
 	api    *api
 	exited <-chan struct{}
+	hide   func([]byte) []byte
+}
+
+// hider replaces the proxy's token, which ZAP records as its User-Agent, with the
+// User-Agent the target saw. Both work on JSON text.
+func hider(token, agent string) func([]byte) []byte {
+	quoted, _ := json.Marshal(agent)
+	return func(b []byte) []byte { return bytes.ReplaceAll(b, []byte(token), quoted[1:len(quoted)-1]) }
 }
 
 func (s *session) call(ctx context.Context, method string, params map[string]string) error {
@@ -201,6 +226,37 @@ func (s *session) explain(err error, output fmt.Stringer) error {
 	case <-time.After(time.Second):
 		return err
 	}
+}
+
+// introduce separates ZAP's own requests from those that other programs send
+// through its port. ZAP has no target before this is done.
+func (s *session) introduce(ctx context.Context, p *Proxy) error {
+	if err := s.call(ctx, "network/action/setDefaultUserAgent", map[string]string{"userAgent": p.token}); err != nil {
+		return err
+	}
+	// The scan proxy refuses the others. They must not enter the site tree
+	// either: ZAP would request them itself.
+	return s.call(ctx, "core/action/excludeFromProxy", map[string]string{"regex": ".*"})
+}
+
+// forget empties the site tree, which may hold requests of other programs from
+// before introduce. ZAP scans what is in there.
+func (s *session) forget(ctx context.Context) error {
+	for range 5 {
+		var known struct{ Sites []string }
+		if err := s.api.call(ctx, "core/view/sites", nil, &known); err != nil {
+			return err
+		}
+		if len(known.Sites) == 0 {
+			return nil
+		}
+		for _, site := range known.Sites {
+			if err := s.call(ctx, "core/action/deleteSiteNode", map[string]string{"url": site}); err != nil {
+				return err
+			}
+		}
+	}
+	return errors.New("ZAP already has other sites than the targets: not scanning with it")
 }
 
 // verifyProxy makes ZAP request a host that does not exist and checks that the
@@ -386,12 +442,12 @@ func (s *session) findings(ctx context.Context) (core.Findings, error) {
 		var page struct{ Alerts []json.RawMessage }
 		err := s.api.call(ctx, "alert/view/alerts", map[string]string{"start": strconv.Itoa(start), "count": strconv.Itoa(alertPage)}, &page)
 		if err != nil {
-			return nil, err
+			return out, err
 		}
 		for _, raw := range page.Alerts {
 			var a alert
-			if err := json.Unmarshal(raw, &a); err != nil {
-				return nil, fmt.Errorf("ZAP alert: %w", err)
+			if err := json.Unmarshal(s.hide(raw), &a); err != nil {
+				return out, fmt.Errorf("ZAP alert: %w", err)
 			}
 			f := a.finding()
 			if f == nil {
@@ -406,13 +462,16 @@ func (s *session) findings(ctx context.Context) (core.Findings, error) {
 				continue
 			}
 			seen[key] = true
-			var m struct{ Message message }
-			if err := s.api.call(ctx, "core/view/message", map[string]string{"id": a.MessageID}, &m); err == nil {
-				m.Message.attach(f)
-			} else if ctx.Err() != nil {
-				return nil, ctx.Err()
+			var answer struct{ Message json.RawMessage }
+			var m message
+			err = s.api.call(ctx, "core/view/message", map[string]string{"id": a.MessageID}, &answer)
+			if err == nil && json.Unmarshal(s.hide(answer.Message), &m) == nil {
+				m.attach(f)
 			}
 			out = append(out, f)
+			if ctx.Err() != nil {
+				return out, ctx.Err()
+			}
 			if len(out) == maxFindings {
 				return out, nil
 			}

@@ -44,6 +44,14 @@ var unsafeTemplateTags = []string{"dos", "intrusive", "fuzz", "fuzzing", "brute-
 // applied, because it wins over all of them. Checks the user asked for by name
 // and will not get are listed on w.
 func applySafe(cfg *scanner.InternalScanConfig, w io.Writer) {
+	makeSafe(cfg)
+	// External tools decide for themselves what they send.
+	internalOnly = true
+	reportOverridden(w)
+}
+
+// makeSafe turns off in cfg what --safe leaves out.
+func makeSafe(cfg *scanner.InternalScanConfig) {
 	v := reflect.ValueOf(cfg).Elem()
 	for _, fields := range unsafeChecks {
 		for _, f := range fields {
@@ -56,9 +64,10 @@ func applySafe(cfg *scanner.InternalScanConfig, w io.Writer) {
 	// The spec runner calls documented write operations and tries PUT, PATCH and
 	// DELETE where they are not documented.
 	cfg.APISpecURL = ""
-	// External tools decide for themselves what they send.
-	internalOnly = true
+}
 
+// reportOverridden lists on w the checks that were asked for by name and are off.
+func reportOverridden(w io.Writer) {
 	var ignored []string
 	for flag, set := range map[string]bool{
 		"--stored-xss": storedXSSOpt && level < 2, "--mass-assign": massAssign, "--proto-pollution-server": protoPollSrv,

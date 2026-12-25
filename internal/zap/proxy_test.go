@@ -1,9 +1,12 @@
 package zap
 
 import (
+	"bufio"
 	"context"
 	"crypto/tls"
+	"encoding/base64"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -65,8 +68,28 @@ func startProxy(t *testing.T, cfg ProxyConfig) *Proxy {
 	return p
 }
 
+// asZAP sends requests with the User-Agent of vigil's ZAP.
+type asZAP struct {
+	http.RoundTripper
+	token string
+}
+
+func (a asZAP) RoundTrip(r *http.Request) (*http.Response, error) {
+	r = r.Clone(r.Context())
+	r.Header.Set("User-Agent", a.token)
+	return a.RoundTripper.RoundTrip(r)
+}
+
 // through returns a client that uses p the way ZAP does.
 func through(p *Proxy, password string) *http.Client {
+	c := outsider(p, password)
+	c.Transport = asZAP{c.Transport, p.token}
+	return c
+}
+
+// outsider returns a client whose requests come in at ZAP's port: ZAP adds the
+// password, but does not touch the User-Agent.
+func outsider(p *Proxy, password string) *http.Client {
 	u := &url.URL{Scheme: "http", Host: p.listener.Addr().String(), User: url.UserPassword(proxyUser, password)}
 	return &http.Client{
 		Timeout:       10 * time.Second,
@@ -86,7 +109,7 @@ func TestProxy_EnforcesTheRules(t *testing.T) {
 		p := startProxy(t, ProxyConfig{Scope: sc, Targets: []string{tg.URL + "/"}})
 		c := through(p, p.password)
 
-		for _, ok := range []string{"/", "/item?id=1%27", "/redirect", "/catalogout"} {
+		for _, ok := range []string{"/", "/item?id=1%27", "/redirect", "/catalogue"} {
 			resp, err := c.Get(tg.URL + ok)
 			if err != nil {
 				t.Fatalf("%s: %v", ok, err)
@@ -162,7 +185,6 @@ func TestProxy_CarriesTheScansIdentity(t *testing.T) {
 	client := vigilhttp.NewClient().WithUserAgent("scan-agent").WithCookies("session=mine").WithHeaders(map[string]string{"X-Research-Id": "7"})
 	p := startProxy(t, ProxyConfig{Client: client, Targets: []string{tg.URL}})
 	req, _ := http.NewRequest("GET", tg.URL+"/", nil)
-	req.Header.Set("User-Agent", "Mozilla/5.0")
 	req.Header.Set("Cookie", "session=visitor; theme=dark")
 	resp, err := through(p, p.password).Do(req)
 	if err != nil {
@@ -242,8 +264,11 @@ func TestPinnedDialer(t *testing.T) {
 		"metadata.test":      {"169.254.169.254"},
 		"unspecified.test":   {"0.0.0.0"},
 		"v6-link-local.test": {"fe80::1"},
+		"nat64.test":         {"64:ff9b::a9fe:a9fe"},
+		"6to4.test":          {"2002:a9fe:a9fe::1"},
+		"zone.test":          {"2606:4700::1%eth0"},
 	}
-	d := newPinnedDialer([]string{"public.test", "intranet.test", "metadata.test", "unspecified.test", "v6-link-local.test"})
+	d := newPinnedDialer([]string{"public.test", "intranet.test", "metadata.test", "unspecified.test", "v6-link-local.test", "nat64.test", "6to4.test", "zone.test", "2606:4700::1"})
 	d.lookup = func(_ context.Context, host string) ([]netip.Addr, error) {
 		var out []netip.Addr
 		for _, a := range answers[host] {
@@ -255,6 +280,7 @@ func TestPinnedDialer(t *testing.T) {
 		"public.test": true, "intranet.test": true, "good.wild.test": true,
 		"sub.wild.test": false, "mixed.wild.test": false, "mapped.wild.test": false, "cgnat.wild.test": false,
 		"metadata.test": false, "unspecified.test": false, "v6-link-local.test": false, "127.0.0.1": false,
+		"nat64.test": false, "6to4.test": false, "zone.test": false, "2606:4700::1": true, "2606:4700::1%eth0": false,
 	} {
 		_, err := d.addresses(t.Context(), host)
 		if allowed != (err == nil) || (err != nil && !errors.Is(err, errAddress)) {
@@ -274,20 +300,164 @@ func TestGuard_ScopeHostsBeyondTheTargets(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	g, err := newGuard(sc, []string{"https://a.test:8443/"}, []string{"GET"}, false)
+	g, err := newGuard(sc, []string{"https://a.test:8443/", "http://p.test/"}, []string{"GET"}, false)
 	if err != nil {
 		t.Fatal(err)
 	}
 	for addr, want := range map[string]bool{
-		"a.test:8443": true, "a.test:443": true, "a.test:22": false,
-		"x.b.test:443": true, "x.b.test:8080": false, "c.test:443": false, "a.test.evil:443": false,
+		"https a.test:8443": true, "https a.test:443": false, "http a.test:80": false, "http a.test:8443": false, "https a.test:22": false,
+		"http p.test:80": true, "https p.test:443": true, "https p.test:8443": false, "http p.test:443": false,
+		"https x.b.test:443": true, "https x.b.test:8443": true, "http x.b.test:80": true, "http x.b.test:8080": false,
+		"https c.test:443": false, "https a.test.evil:443": false,
 	} {
-		host, port, _ := net.SplitHostPort(addr)
-		if g.hostAllowed(host, port) != want {
+		scheme, hostport, _ := strings.Cut(addr, " ")
+		host, port, _ := net.SplitHostPort(hostport)
+		if g.hostAllowed(scheme, host, port) != want {
 			t.Errorf("%s: want %v", addr, want)
 		}
 	}
 	if named := strings.Join(g.named(), ","); strings.Contains(named, "b.test") {
 		t.Errorf("a wildcard counts as a named host: %s", named)
+	}
+}
+
+// An address must not pass for a name below a wildcard.
+func TestGuard_AddressesDoNotMatchWildcards(t *testing.T) {
+	sc, err := scope.New([]string{"*.wild.test"}, nil, nil, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := startProxy(t, ProxyConfig{Scope: sc, Targets: []string{"https://a.wild.test/"}})
+	for _, host := range []string{
+		"[2001:db8::1%2525.wild.test]", "[2001:db8::1%25.wild.test]", "[::ffff:127.0.0.1%25x.wild.test]", "[::1]", "127.0.0.1", "[::ffff:7f00:1]",
+	} {
+		u := &url.URL{Scheme: "https", Host: host, Path: "/"}
+		if parsed, err := url.Parse("https://" + host + "/"); err == nil {
+			u = parsed
+		}
+		if p.guard.hostAllowed("https", u.Hostname(), portOf(u)) {
+			t.Errorf("%s allowed", host)
+		}
+	}
+	// As written in a CONNECT, which Go's client would not send.
+	for _, authority := range []string{"[2001:db8::1%2525.wild.test]:443", "[2001:db8::1%25.wild.test]:443", "[2001:db8::1%.wild.test]:443"} {
+		conn, err := net.Dial("tcp", p.listener.Addr().String())
+		if err != nil {
+			t.Fatal(err)
+		}
+		auth := base64.StdEncoding.EncodeToString([]byte(proxyUser + ":" + p.password))
+		fmt.Fprintf(conn, "CONNECT %s HTTP/1.1\r\nHost: %s\r\nProxy-Authorization: Basic %s\r\n\r\n", authority, authority, auth)
+		line, _ := bufio.NewReader(conn).ReadString('\n')
+		conn.Close()
+		if strings.Contains(line, " 200") {
+			t.Errorf("%s: %s", authority, line)
+		}
+	}
+	if !p.guard.hostAllowed("https", "b.wild.test", "443") {
+		t.Error("a name below the wildcard is refused")
+	}
+}
+
+// Every program on the machine can use ZAP's port as a proxy.
+func TestProxy_RefusesWhatZAPOnlyPassesOn(t *testing.T) {
+	for _, useTLS := range []bool{false, true} {
+		tg := newTarget(t, useTLS)
+		p := startProxy(t, ProxyConfig{Client: vigilhttp.NewClient().WithInsecure(true).WithCookies("session=mine"), Targets: []string{tg.URL}})
+		for name, agents := range map[string][]string{
+			"other": {"curl/8"}, "none": nil, "empty": {""}, "guess": {"vigil-"}, "two": {p.token, "curl/8"},
+		} {
+			req, _ := http.NewRequest("GET", tg.URL+"/", nil)
+			req.Header["User-Agent"] = agents
+			if name == "two" { // Go's client would send only the first
+				req.Header["User-Agent"] = []string{p.token + ", curl/8"}
+			}
+			if resp, err := outsider(p, p.password).Do(req); err == nil {
+				resp.Body.Close()
+				t.Errorf("%s: answered with %s", name, resp.Status)
+			}
+		}
+		if tg.count() != 0 || p.Traffic().Refused[refusedSender] == 0 {
+			t.Errorf("%d requests arrived, %+v", tg.count(), p.Traffic())
+		}
+	}
+}
+
+func TestProxy_KeepsCredentialsAtTheTarget(t *testing.T) {
+	tg, sibling := newTarget(t, false), newTarget(t, false)
+	_, port, _ := net.SplitHostPort(tg.Listener.Addr().String())
+	client := vigilhttp.NewClient().WithCookies("session=mine").WithHeaders(map[string]string{"Authorization": "Bearer mine", "X-Api-Key": "mine"})
+	sc, err := scope.New([]string{"127.0.0.1", "localhost"}, nil, nil, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	get := func(p *Proxy, to string) http.Header {
+		t.Helper()
+		req, _ := http.NewRequest("GET", to, nil)
+		req.Header.Set("Cookie", "session=renewed")
+		req.Header.Set("Referer", tg.URL+"/?token=mine")
+		resp, err := through(p, p.password).Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		return tg.reqs[len(tg.reqs)-1].Header
+	}
+	p := startProxy(t, ProxyConfig{Client: client, Scope: sc, Targets: []string{tg.URL}})
+	if h := get(p, tg.URL+"/"); h.Get("Cookie") != "session=mine" || h.Get("Authorization") != "Bearer mine" {
+		t.Errorf("the target got %v", h)
+	}
+	// The same server under a sibling name that is in scope, but no target.
+	h := get(p, "http://localhost:"+port+"/")
+	for _, name := range []string{"Cookie", "Authorization", "X-Api-Key", "Referer"} {
+		if h.Get(name) != "" {
+			t.Errorf("a sibling host got %s: %s", name, h.Get(name))
+		}
+	}
+	if strings.Contains(h.Get("User-Agent"), p.token) {
+		t.Error("the token left the proxy")
+	}
+	// The same host with another scheme or port.
+	g := p.guard
+	for to, want := range map[string]bool{tg.URL + "/a": true, "https://127.0.0.1:" + port + "/": false, sibling.URL: false, "http://127.0.0.1/": false} {
+		u, _ := url.Parse(to)
+		if g.isOrigin(u) != want {
+			t.Errorf("isOrigin(%s) = %v", to, !want)
+		}
+	}
+}
+
+func TestProxy_ReadsFormBodies(t *testing.T) {
+	tg := newTarget(t, false)
+	p := startProxy(t, ProxyConfig{Targets: []string{tg.URL}, Methods: []string{"GET", "POST"}})
+	for body, want := range map[string]int{"text=hello": 1, "do=deleteUser&id=1": 0, "do=%64el": 0, `{"action":"revoke"}`: 0} {
+		before := tg.count()
+		resp, err := through(p, p.password).Post(tg.URL+"/form", "application/x-www-form-urlencoded", strings.NewReader(body))
+		if err == nil {
+			resp.Body.Close()
+		}
+		if tg.count()-before != want {
+			t.Errorf("%s: %d requests arrived, want %d", body, tg.count()-before, want)
+		}
+	}
+}
+
+func TestIsDestructive(t *testing.T) {
+	for _, s := range []string{
+		"/userDelete", "/deleteUser", "/userdelete", "/user/delete/5", "do=del", "?do=del&id=1", "/api/revoke", "/revokeToken", "/account/disable",
+		"/sessions/end", "/endSession", "/doLogout", "/dologout", "/LogOut", "/log-out", "/sign_off", "/signOut", "/closeAccount", "/account/close",
+		"/reset-password", "/resetDb", "/rm", "/XMLDelete", "/a%2Fdel%65te", "/%2564elete", "100%&x=%64elete", "a=1+or+drop+table",
+		"/unsubscribe", "/cache/flush", "/orders/3/cancel", "/shut_down", "/remove_item",
+	} {
+		if !isDestructive(s) {
+			t.Errorf("%s passes", s)
+		}
+	}
+	for _, s := range []string{
+		"/", "/catalogue", "/login", "/models", "/delivery", "/format", "/end", "/weekend", "/backend/list", "/bank", "/urban", "/dropdown",
+		"/session", "/account", "/reset.css", "/clearance", "/blog/outdoor", "/kills", "id=1%27+OR+1=1", "/armor", "/skillset",
+	} {
+		if isDestructive(s) {
+			t.Errorf("%s refused", s)
+		}
 	}
 }

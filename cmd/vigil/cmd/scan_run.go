@@ -223,7 +223,7 @@ func runScan(cmd *cobra.Command, args []string) error {
 	if safeMode {
 		applySafe(internalConfig, os.Stderr)
 	}
-	if config.ZAP, err = zapSettings(internalOnlyAsked, profile, internalConfig, os.Stderr); err != nil {
+	if config.ZAP, err = zapSettings(noZAP || internalOnlyAsked, noDefaultExcludes, profile, internalConfig, os.Stderr); err != nil {
 		return err
 	}
 	oobCfg.apply(internalConfig)
@@ -314,15 +314,8 @@ func runScan(cmd *cobra.Command, args []string) error {
 
 	sigChan := make(chan os.Signal, 1)
 	signal.Notify(sigChan, os.Interrupt, syscall.SIGTERM)
-	go func() {
-		select {
-		case <-sigChan:
-			fmt.Fprintln(os.Stderr, "\nReceived interrupt, stopping scan...")
-			cancel()
-		case <-ctx.Done():
-		}
-		signal.Stop(sigChan)
-	}()
+	defer signal.Stop(sigChan)
+	go handleSignals(sigChan, ctx, cancel, os.Exit)
 
 	formats, err := resolveFormats(formatList, jsonOutput, htmlOutput)
 	if err != nil {

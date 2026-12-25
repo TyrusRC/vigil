@@ -486,17 +486,30 @@ vigil tools install zap --from ZAP_2.17.1_Core.zip   # offline; same check
 | `--submit-forms` | also fills in and attacks forms | + POST |
 
 - ZAP reaches targets only through a proxy inside vigil, and does not start
-  scanning until a probe request has arrived there. The proxy allows the target
-  hosts and `--scope-host` only, keeps each host at the address it had first,
-  applies `--exclude-path` and the rate limit, and refuses links that delete, log
-  out, unsubscribe and the like (unless `--no-default-excludes`, which `--safe`
-  overrides). With `--proxy` it sends everything on to that proxy, which then
-  resolves the names.
+  scanning until a probe request has arrived there. The proxy allows only the
+  scheme and port of the targets (and HTTPS on 443 for a target on port 80), on
+  the target hosts and `--scope-host`. It applies `--exclude-path` and the rate
+  limit, and refuses links and forms that delete, revoke, disable, log out and the
+  like (unless `--no-default-excludes`, which `--safe` overrides).
+- Cookies, headers and other credentials you configure go to the exact scheme,
+  host and port of a target only, not to other hosts in scope.
+- Each host stays at the address it had first, so a DNS answer that changes during
+  the scan has no effect. **`--proxy` turns this off**: that proxy then resolves
+  the names, and must refuse internal addresses itself.
+- ZAP's own port on loopback is a proxy that other programs on the machine can
+  connect to; ZAP cannot turn that off. vigil refuses everything that comes in
+  there, so nobody can use your session through it.
 - ZAP sends at most 30 requests per second (10 when it does not attack), within
   the scan's `--rate`. It stops after an hour (20 minutes) and the scan is then
   incomplete.
 - Its API listens on loopback with a random key. Updates and telemetry are off,
-  and its files are deleted when the scan ends or is stopped.
+  and its files are deleted when the scan ends or is stopped. If vigil is killed
+  with `kill -9`, the next scan deletes them.
+- Ctrl-C stops all requests at once and keeps what ZAP had found. A second Ctrl-C
+  exits immediately, but still ends ZAP and deletes its files.
+- The API, dashboard and MCP server take `safe`, `no_zap` and
+  `no_default_excludes` in a scan's `config`.
+- The Docker image and the GitHub Action contain ZAP and Java.
 - Findings have `tool: zap`. One that vigil also found is merged into vigil's
   finding, with `zap` in `metadata.detected_by`.
 - Not run, because the proxy or rate limit would make them wrong or they are not

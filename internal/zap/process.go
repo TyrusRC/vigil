@@ -28,17 +28,19 @@ const (
 
 // process is a running ZAP.
 type process struct {
-	api    *api
-	home   string
-	cancel context.CancelFunc
-	exited chan struct{}
-	output *tailBuffer
+	api     *api
+	home    string
+	release func() // unlocks home
+	cancel  context.CancelFunc
+	exited  chan struct{}
+	output  *tailBuffer
+	once    sync.Once
 }
 
 // properties is ZAP's start-up configuration. The upstream proxy is part of it,
 // so ZAP has no moment without it. It is a file because command lines are
 // visible to every user of the machine.
-func properties(p *Proxy, apiKey, userAgent string) string {
+func properties(p *Proxy, apiKey string) string {
 	return strings.Join([]string{
 		"api.disablekey=false",
 		"api.key=" + apiKey,
@@ -53,7 +55,6 @@ func properties(p *Proxy, apiKey, userAgent string) string {
 		"network.connection.httpProxy.username=" + proxyUser,
 		"network.connection.httpProxy.password=" + p.password,
 		"network.connection.httpProxy.storePass=true",
-		"network.connection.defaultUserAgent=" + strings.NewReplacer("\\", "\\\\", "\r", "", "\n", "").Replace(userAgent),
 		// The callback server for out-of-band checks starts even though no rule
 		// that uses it is enabled; by default it listens on every interface.
 		"oast.callback.localaddr=127.0.0.1",
@@ -71,9 +72,11 @@ func javaArgs(install Install, home string, port, memoryMB, proxyPort int) []str
 		"-Djava.awt.headless=true",
 		"-Duser.home=" + home,
 		"-Djava.io.tmpdir=" + filepath.Join(home, "tmp"),
-		// Code that opens a socket itself instead of using ZAP's HTTP client is
-		// sent to the scan proxy, which does not speak SOCKS, and fails. Names
-		// are not looked up at all: only the hosts file is read.
+		// A second line of defence only, behind the allow list of rules: a
+		// plain java.net.Socket to another machine is sent to the scan proxy,
+		// which does not speak SOCKS, and fails. It does not catch NIO channels
+		// or connections to loopback. Names are not looked up: Java reads only
+		// this hosts file.
 		"-DsocksProxyHost=127.0.0.1",
 		fmt.Sprintf("-DsocksProxyPort=%d", proxyPort),
 		"-Djdk.net.hosts.file=" + filepath.Join(home, "hosts"),
@@ -85,15 +88,17 @@ func javaArgs(install Install, home string, port, memoryMB, proxyPort int) []str
 	}
 }
 
-// startProcess starts ZAP and waits until its API answers. ZAP is killed when
-// ctx ends.
-func startProcess(ctx context.Context, install Install, p *Proxy, memoryMB int, userAgent string) (*process, error) {
-	home, err := os.MkdirTemp("", "vigil-zap-") // 0700
+// startProcess starts ZAP and waits until its API answers. If ctx ends first,
+// ZAP is killed. Afterwards it runs until stop.
+func startProcess(ctx context.Context, install Install, p *Proxy, memoryMB int) (*process, error) {
+	removeAbandoned()
+	home, release, err := newHome()
 	if err != nil {
 		return nil, err
 	}
-	z := &process{home: home, exited: make(chan struct{}), output: &tailBuffer{}}
+	z := &process{home: home, release: release, exited: make(chan struct{}), output: &tailBuffer{}}
 	fail := func(err error) (*process, error) {
+		release()
 		_ = os.RemoveAll(home)
 		return nil, err
 	}
@@ -104,7 +109,7 @@ func startProcess(ctx context.Context, install Install, p *Proxy, memoryMB int, 
 	}
 	key := randomHex()
 	for name, content := range map[string]string{
-		"zap.properties": properties(p, key, userAgent),
+		"zap.properties": properties(p, key),
 		"hosts":          "127.0.0.1 localhost\n",
 	} {
 		if err := os.WriteFile(filepath.Join(home, name), []byte(content), 0o600); err != nil {
@@ -117,8 +122,9 @@ func startProcess(ctx context.Context, install Install, p *Proxy, memoryMB int, 
 	}
 	z.api = newAPI(port, key)
 
-	ctx, z.cancel = context.WithCancel(ctx)
-	cmd := exec.CommandContext(ctx, install.Java, javaArgs(install, home, port, memoryMB, p.port())...)
+	life, kill := context.WithCancel(context.WithoutCancel(ctx))
+	z.cancel = kill
+	cmd := exec.CommandContext(life, install.Java, javaArgs(install, home, port, memoryMB, p.port())...)
 	cmd.Dir = home
 	// A bare environment: JAVA_TOOL_OPTIONS or a proxy variable could undo the above.
 	cmd.Env = []string{"HOME=" + home, "TMPDIR=" + filepath.Join(home, "tmp"), "PATH=" + os.Getenv("PATH"), "LANG=C.UTF-8"}
@@ -134,6 +140,9 @@ func startProcess(ctx context.Context, install Install, p *Proxy, memoryMB int, 
 		z.cancel()
 		return fail(fmt.Errorf("start java: %w", err))
 	}
+	liveMu.Lock()
+	live[z] = true
+	liveMu.Unlock()
 	if err := z.waitReady(ctx); err != nil {
 		z.stop()
 		return nil, err
@@ -167,12 +176,18 @@ func (z *process) waitReady(ctx context.Context) error {
 
 // stop kills ZAP and deletes its files, which hold the traffic of the scan.
 func (z *process) stop() {
-	z.cancel()
-	select {
-	case <-z.exited:
-	case <-time.After(stopGrace):
-	}
-	_ = os.RemoveAll(z.home)
+	z.once.Do(func() {
+		z.cancel()
+		select {
+		case <-z.exited:
+		case <-time.After(stopGrace):
+		}
+		z.release()
+		_ = os.RemoveAll(z.home)
+		liveMu.Lock()
+		delete(live, z)
+		liveMu.Unlock()
+	})
 }
 
 func freePort() (int, error) {

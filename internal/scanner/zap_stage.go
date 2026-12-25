@@ -41,6 +41,11 @@ func runZAP(ctx context.Context, settings zap.Settings, client *http.Client, sc 
 	}
 
 	result, err := zap.Run(ctx, job)
+	if result != nil {
+		for _, f := range result.Findings {
+			emit(f)
+		}
+	}
 	switch {
 	case ctx.Err() != nil:
 		problem(stopReasonOf(ctx), "zap: stopped, the scan ended first")
@@ -53,9 +58,6 @@ func runZAP(ctx context.Context, settings zap.Settings, client *http.Client, sc 
 		fmt.Fprintf(os.Stderr, "[!] OWASP ZAP failed: %v\n", err)
 		problem(StopError, fmt.Sprintf("zap: %v", err))
 		return true
-	}
-	for _, f := range result.Findings {
-		emit(f)
 	}
 	if result.TimedOut {
 		problem(StopTimeLimit, "zap: stopped at its time limit before it was done")

@@ -1,8 +1,11 @@
 package cmd
 
 import (
+	"context"
 	"fmt"
 	"io"
+	"os"
+	"syscall"
 
 	"github.com/spf13/cobra"
 
@@ -23,11 +26,30 @@ func addZAPFlags(cmd *cobra.Command) {
 	cmd.Flags().IntVar(&zapMemoryMB, "zap-memory", zap.DefaultMemoryMB, "Java heap limit for OWASP ZAP in MB (512-4096); it uses about 300 MB more in total")
 }
 
-// zapSettings returns how OWASP ZAP takes part in a scan, or nil when the
-// operator turned it off with --no-zap or --internal-only. It must run after
-// --safe has been applied to cfg.
-func zapSettings(internalOnly bool, profile string, cfg *scanner.InternalScanConfig, log io.Writer) (*zap.Settings, error) {
-	if noZAP || internalOnly {
+// handleSignals ends the scan on the first signal. On one that comes when the
+// scan is already ending it exits at once, but not without killing OWASP ZAP and
+// deleting its files, which hold the session.
+func handleSignals(signals <-chan os.Signal, ctx context.Context, cancel context.CancelFunc, exit func(int)) {
+	for s := range signals {
+		if ctx.Err() == nil {
+			fmt.Fprintln(os.Stderr, "\nReceived interrupt, stopping scan...")
+			cancel()
+			continue
+		}
+		zap.CleanUp()
+		code := 1
+		if n, ok := s.(syscall.Signal); ok {
+			code = 128 + int(n)
+		}
+		exit(code)
+		return
+	}
+}
+
+// zapSettings returns how OWASP ZAP takes part in a scan, or nil when it is
+// off. It must run after --safe has been applied to cfg.
+func zapSettings(off, allowDestructive bool, profile string, cfg *scanner.InternalScanConfig, log io.Writer) (*zap.Settings, error) {
+	if off {
 		fmt.Fprintln(log, "[*] OWASP ZAP is turned off for this scan")
 		return nil, nil
 	}
@@ -36,7 +58,7 @@ func zapSettings(internalOnly bool, profile string, cfg *scanner.InternalScanCon
 		MemoryMB:         zapMemoryMB,
 		Passive:          cfg.Safe || profile == "passive",
 		SubmitForms:      cfg.SubmitForms,
-		AllowDestructive: noDefaultExcludes && !cfg.Safe,
+		AllowDestructive: allowDestructive && !cfg.Safe,
 		Log:              log,
 	}
 	switch profile {

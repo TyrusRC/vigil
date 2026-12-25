@@ -49,6 +49,14 @@ type ScanConfig struct {
 	ExcludePath       []string `json:"exclude_path,omitempty"`
 	NoDefaultExcludes bool     `json:"no_default_excludes,omitempty"`
 
+	// Safe is the same as --safe: no checks that store data, lock accounts, load
+	// the target or contact third parties, and no external tools but OWASP ZAP,
+	// which then does not attack.
+	Safe bool `json:"safe,omitempty"`
+	// NoZAP scans without OWASP ZAP. Otherwise a scan that cannot run it is
+	// incomplete.
+	NoZAP bool `json:"no_zap,omitempty"`
+
 	// Focus
 	OnlyTests  []string `json:"only_tests,omitempty"`
 	OnlyParams []string `json:"only_params,omitempty"`
