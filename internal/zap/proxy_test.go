@@ -461,3 +461,30 @@ func TestIsDestructive(t *testing.T) {
 		}
 	}
 }
+
+// The proxy holds the line even if ZAP were to send something else.
+func TestProxy_SafeLetsOnlyGETAndHEADThrough(t *testing.T) {
+	safe := Settings{Safe: true, SubmitForms: true}
+	for _, useTLS := range []bool{false, true} {
+		tg := newTarget(t, useTLS)
+		p := startProxy(t, ProxyConfig{Targets: []string{tg.URL}, Methods: safe.methods()})
+		for _, m := range []string{"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "TRACE", "PROPFIND", "get", "Post"} {
+			req, _ := http.NewRequest(m, tg.URL+"/a?x=1", strings.NewReader(""))
+			resp, err := through(p, p.password).Do(req)
+			if err == nil {
+				resp.Body.Close()
+			}
+			if allowed := m == "GET" || m == "HEAD"; allowed != (err == nil) {
+				t.Errorf("%s: %v", m, err)
+			}
+		}
+		for _, r := range tg.reqs {
+			if r.Method != "GET" && r.Method != "HEAD" {
+				t.Errorf("%s arrived", r.Method)
+			}
+		}
+		if tg.count() != 2 {
+			t.Errorf("%d requests arrived, want 2", tg.count())
+		}
+	}
+}

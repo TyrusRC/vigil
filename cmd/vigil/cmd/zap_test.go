@@ -49,6 +49,15 @@ func TestScanRunner_ZAPFollowsTheRequest(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	for profile, passive := range map[string]bool{"normal": false, "thorough": false, "passive": true} {
+		transport, _, err := scanRunner{}.configure(&api.ScanConfig{Safe: true, Profile: profile})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !transport.ZAP.Safe || transport.ZAP.Passive != passive {
+			t.Errorf("safe %s: ZAP settings %+v", profile, transport.ZAP)
+		}
+	}
 	if internal.EnableOOB || internal.EnableSmuggling || internal.EnableRaceCond {
 		t.Error("safe leaves intrusive checks on")
 	}

@@ -102,11 +102,30 @@ func TestSettings_MethodsFollowTheSafetyLevel(t *testing.T) {
 		want string
 	}{
 		{Settings{Passive: true, SubmitForms: true}, "GET HEAD"},
+		{Settings{Safe: true}, "GET HEAD"},
+		{Settings{Safe: true, SubmitForms: true, AllowDestructive: true}, "GET HEAD"},
 		{Settings{}, "GET HEAD OPTIONS"},
 		{Settings{SubmitForms: true}, "GET HEAD OPTIONS POST"},
 	} {
 		if got := strings.Join(c.s.methods(), " "); got != c.want {
 			t.Errorf("%+v: %s", c.s, got)
+		}
+	}
+}
+
+func TestSettings_SafeRunsFewerRules(t *testing.T) {
+	safe := (&Settings{Safe: true, SubmitForms: true}).rules()
+	if !slices.Contains(safe, "40018") || !slices.Contains(safe, "40012") {
+		t.Errorf("safe must keep the ordinary rules: %v", safe)
+	}
+	for _, id := range slices.Concat(unsafeRules, postRules) {
+		if slices.Contains(safe, id) {
+			t.Errorf("rule %s runs with safe", id)
+		}
+	}
+	for _, id := range unsafeRules {
+		if !slices.Contains((&Settings{}).rules(), id) {
+			t.Errorf("rule %s does not exist or was dropped for every scan", id)
 		}
 	}
 }
