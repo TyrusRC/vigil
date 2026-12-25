@@ -12,6 +12,7 @@ import (
 
 	"github.com/TyrusRC/vigil/internal/api"
 	"github.com/TyrusRC/vigil/internal/mcp"
+	"github.com/TyrusRC/vigil/internal/zap"
 )
 
 var mcpStateFile string
@@ -53,6 +54,7 @@ func runMCP(cmd *cobra.Command, _ []string) error {
 	if err != nil {
 		return err
 	}
+	defer zap.CleanUp() // scans that are still running end with the process
 	fmt.Fprintln(os.Stderr, "[*] vigil MCP server on stdio")
 	return mcp.New(svc, version).Run(cmd.Context(), &mcpsdk.StdioTransport{})
 }

@@ -134,7 +134,7 @@ func findingsToDTO(fs core.Findings) []findingDTO {
 func registerTools(s *mcpsdk.Server, svc *api.Server) {
 	mcpsdk.AddTool(s, &mcpsdk.Tool{
 		Name:        "scan_start",
-		Description: "Start a new scan. Returns immediately with a scan_id; poll scan_status/scan_findings for progress. 'profile' is one of quick|normal|thorough|passive; 'config' optionally overrides transport, scope, auth and per-detector toggles.",
+		Description: "Start a new scan. Returns immediately with a scan_id; poll scan_status/scan_findings for progress. 'profile' is one of quick|normal|thorough|passive; 'config' optionally overrides transport, scope, auth and per-detector toggles; 'safe' leaves out intrusive checks and 'no_zap' scans without OWASP ZAP.",
 	}, func(ctx context.Context, _ *mcpsdk.CallToolRequest, in struct {
 		Target  string          `json:"target" jsonschema:"target URL to scan (http or https)"`
 		Profile string          `json:"profile,omitempty" jsonschema:"scan profile: quick, normal, thorough or passive"`

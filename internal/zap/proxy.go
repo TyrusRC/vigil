@@ -62,11 +62,18 @@ type Proxy struct {
 	guard     *guard
 	client    *vigilhttp.Client
 	transport http.RoundTripper
+	anonymous http.RoundTripper // without the operator's credentials
 	limiter   *rate.Limiter
 	password  string
-	listener  net.Listener
-	server    *http.Server
-	cancel    context.CancelFunc
+	// token is the User-Agent of vigil's ZAP. ZAP's port is also a forward proxy
+	// for every program on this machine, which cannot be turned off. What comes
+	// in there keeps its own User-Agent and has the proxy password added by ZAP,
+	// so the password alone does not say who asks. The token does: it is known
+	// only to ZAP, and never leaves this proxy.
+	token    string
+	listener net.Listener
+	server   *http.Server
+	cancel   context.CancelFunc
 
 	key   *ecdsa.PrivateKey
 	mu    sync.Mutex
@@ -102,6 +109,8 @@ func StartProxy(ctx context.Context, cfg ProxyConfig) (*Proxy, error) {
 		guard:     g,
 		client:    client,
 		transport: client.StdClient().Transport,
+		anonymous: client.AnonymousStdClient().Transport,
+		token:     "vigil-" + randomHex(),
 		limiter:   rate.NewLimiter(rate.Inf, 1),
 		password:  randomHex(),
 		key:       key,
@@ -170,7 +179,7 @@ func (p *Proxy) serve(w http.ResponseWriter, r *http.Request) {
 		p.tunnel(w, r)
 		return
 	}
-	if r.URL.Hostname() == p.probe {
+	if r.URL.Hostname() == p.probe && p.fromZAP(r) {
 		p.probed.Store(true)
 		w.WriteHeader(http.StatusNoContent)
 		return
@@ -185,7 +194,7 @@ func (p *Proxy) serve(w http.ResponseWriter, r *http.Request) {
 // tunnel answers a CONNECT by speaking TLS with ZAP itself.
 func (p *Proxy) tunnel(w http.ResponseWriter, r *http.Request) {
 	host, port, err := net.SplitHostPort(r.Host)
-	if err != nil || !p.guard.hostAllowed(host, port) {
+	if err != nil || !p.guard.hostAllowed("https", host, port) {
 		p.refuse(refusedHost)
 		w.WriteHeader(http.StatusForbidden)
 		return
@@ -234,14 +243,24 @@ func (p *Proxy) tunnel(w http.ResponseWriter, r *http.Request) {
 
 var hopByHop = []string{"Connection", "Proxy-Connection", "Keep-Alive", "Proxy-Authenticate", "Proxy-Authorization", "Te", "Trailer", "Transfer-Encoding", "Upgrade"}
 
+// fromZAP reports whether ZAP made the request itself, see token.
+func (p *Proxy) fromZAP(r *http.Request) bool {
+	agents := r.Header.Values("User-Agent")
+	return len(agents) == 1 && subtle.ConstantTimeCompare([]byte(agents[0]), []byte(p.token)) == 1
+}
+
 // forward sends one request to u if the rules allow it.
 func (p *Proxy) forward(w http.ResponseWriter, r *http.Request, u *url.URL) {
-	if reason := p.guard.check(r, u); reason != "" {
-		p.refuse(reason)
+	if !p.fromZAP(r) {
+		p.refuse(refusedSender)
 		panic(http.ErrAbortHandler)
 	}
 	body, err := io.ReadAll(io.LimitReader(r.Body, maxExchangeBody+1))
 	if err != nil || len(body) > maxExchangeBody {
+		panic(http.ErrAbortHandler)
+	}
+	if reason := p.guard.check(r, u, body); reason != "" {
+		p.refuse(reason)
 		panic(http.ErrAbortHandler)
 	}
 	if p.limiter.Wait(r.Context()) != nil {
@@ -257,9 +276,15 @@ func (p *Proxy) forward(w http.ResponseWriter, r *http.Request, u *url.URL) {
 	for _, h := range hopByHop {
 		out.Header.Del(h)
 	}
-	p.identify(out)
+	transport := p.transport
+	if p.guard.isOrigin(&target) {
+		p.identify(out)
+	} else {
+		transport = p.anonymous
+		anonymise(out)
+	}
 
-	resp, err := p.transport.RoundTrip(out)
+	resp, err := transport.RoundTrip(out)
 	if err != nil {
 		if errors.Is(err, errAddress) {
 			p.refuse(refusedAddress)
@@ -317,6 +342,18 @@ func (p *Proxy) identify(out *http.Request) {
 		merged += c.Name + "=" + c.Value
 	}
 	out.Header.Set("Cookie", merged)
+}
+
+// anonymise removes what ZAP may have learned from the operator's session, such
+// as a renewed session cookie, before a request goes to another origin.
+func anonymise(out *http.Request) {
+	out.Header.Del("User-Agent")
+	out.Header.Del("Referer")
+	for name := range out.Header {
+		if vigilhttp.IsCredentialHeader(name) {
+			out.Header.Del(name)
+		}
+	}
 }
 
 // certificate returns a throwaway certificate for host. ZAP does not verify it;

@@ -5,12 +5,15 @@ package zap
 import (
 	"bytes"
 	"context"
+	"crypto/tls"
 	"errors"
 	"fmt"
 	"html"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -157,7 +160,7 @@ func checkTraffic(t *testing.T, a *app, methods string) {
 		if !strings.Contains(methods, h.method) {
 			t.Errorf("method %s used: %s", h.method, h.uri)
 		}
-		if destructive.MatchString(h.uri) {
+		if isDestructive(h.uri) {
 			t.Errorf("destructive link requested: %s", h.uri)
 		}
 		if h.agent != agent {
@@ -172,14 +175,77 @@ func checkTraffic(t *testing.T, a *app, methods string) {
 	}
 }
 
+// knockAtZAP uses the port of the running ZAP as a proxy, as every local program
+// can, until over is closed. It returns the number of requests.
+func knockAtZAP(t *testing.T, over <-chan struct{}, targets ...string) int {
+	n := 0
+	for {
+		select {
+		case <-over:
+			return n
+		case <-time.After(300 * time.Millisecond):
+		}
+		out, _ := exec.Command("pgrep", "-fa", "java.*"+jarName).Output()
+		_, rest, ok := strings.Cut(string(out), " -port ")
+		if !ok {
+			continue
+		}
+		port, _, _ := strings.Cut(rest, " ")
+		via := &http.Transport{
+			Proxy: http.ProxyURL(&url.URL{Scheme: "http", Host: "127.0.0.1:" + port}), DisableKeepAlives: true,
+			TLSClientConfig: &tls.Config{InsecureSkipVerify: true},
+		}
+		c := &http.Client{Transport: via, Timeout: 5 * time.Second}
+		for _, target := range targets {
+			for name, agents := range map[string][]string{"own": {"curl/8"}, "none": nil} {
+				req, _ := http.NewRequest("GET", target+"/outside-"+name, nil)
+				req.Header["User-Agent"] = agents
+				resp, err := c.Do(req)
+				if err != nil {
+					continue // not listening yet, or gone
+				}
+				n++
+				b, _ := io.ReadAll(resp.Body)
+				resp.Body.Close()
+				if strings.Contains(string(b), "vigil-") {
+					t.Errorf("ZAP tells the outside client the token: %s", b)
+				}
+			}
+		}
+	}
+}
+
 func TestRealZAP_Active(t *testing.T) {
 	third := vulnerable(t, "127.0.0.3", false, "http://127.0.0.3")
 	plain := vulnerable(t, "127.0.0.1", false, third.URL)
 	secure := vulnerable(t, "127.0.0.2", true, third.URL)
+	job := realJob(t, false, plain.URL+"/", secure.URL+"/")
 	t.Setenv("TMPDIR", t.TempDir())
-	res, err := Run(t.Context(), realJob(t, false, plain.URL+"/", secure.URL+"/"))
+	over := make(chan struct{})
+	sent := make(chan int)
+	go func() { sent <- knockAtZAP(t, over, plain.URL, secure.URL) }()
+	res, err := Run(t.Context(), job)
+	close(over)
+	if n := <-sent; n < 20 {
+		t.Errorf("the outside client sent only %d requests", n)
+	}
 	if err != nil {
 		t.Fatal(err)
+	}
+	for _, a := range []*app{plain, secure} {
+		for _, h := range a.seen() {
+			if strings.Contains(h.uri, "outside") {
+				t.Errorf("a request of another program arrived: %+v", h)
+			}
+		}
+	}
+	if res.Traffic.Refused[refusedSender] == 0 {
+		t.Error("the outside client did not get as far as the scan proxy")
+	}
+	for _, f := range res.Findings {
+		if strings.Contains(f.Request+f.Evidence+f.Response, "User-Agent: vigil-") || strings.Contains(f.URL, "outside") {
+			t.Errorf("finding shows the token or another program's request: %+v", f)
+		}
 	}
 	t.Logf("traffic %+v, http %d, https %d", res.Traffic, len(plain.seen()), len(secure.seen()))
 	for _, f := range res.Findings {
@@ -226,6 +292,9 @@ func TestRealZAP_PassiveSendsNoAttacks(t *testing.T) {
 		t.Fatal(err)
 	}
 	checkTraffic(t, a, "GET HEAD")
+	if n := res.Traffic.Refused[refusedSender]; n > 0 {
+		t.Errorf("%d of ZAP's own requests were taken for another program's", n)
+	}
 	for _, h := range a.seen() {
 		if strings.ContainsAny(h.uri, "'<\"") || strings.Contains(h.uri, "%27") || strings.Contains(h.uri, "%3C") {
 			t.Errorf("attack sent: %s", h.uri)
@@ -247,7 +316,7 @@ func TestRealZAP_CancelKills(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	go func() {
-		for len(a.seen()) < 30 && ctx.Err() == nil {
+		for len(a.seen()) < 60 && ctx.Err() == nil {
 			time.Sleep(20 * time.Millisecond)
 		}
 		if zapProcesses(t) == 0 {
@@ -255,8 +324,12 @@ func TestRealZAP_CancelKills(t *testing.T) {
 		}
 		cancel()
 	}()
-	if _, err := Run(ctx, job); !errors.Is(err, context.Canceled) {
+	res, err := Run(ctx, job)
+	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("err = %v", err)
+	}
+	if res == nil || len(res.Findings) == 0 {
+		t.Errorf("the findings so far are lost: %+v", res)
 	}
 	if n := zapProcesses(t); n != 0 {
 		t.Errorf("%d ZAP processes left", n)

@@ -6,9 +6,14 @@ import (
 	"fmt"
 	"net"
 	"net/netip"
+	"slices"
 	"strings"
 	"sync"
+	"time"
 )
+
+// dialTimeout is per address, so that a dead one leaves time for the next.
+const dialTimeout = 3 * time.Second
 
 // errAddress is returned for a host whose address must not be contacted.
 var errAddress = errors.New("address refused")
@@ -50,7 +55,7 @@ func (d *pinnedDialer) addresses(ctx context.Context, host string) ([]netip.Addr
 	isNamed := d.named[host]
 	var found []netip.Addr
 	if ip, err := netip.ParseAddr(host); err == nil {
-		if !isNamed && !isPublic(ip.Unmap()) {
+		if ip.Zone() != "" || !isNamed && !isPublic(ip.Unmap()) {
 			return nil, fmt.Errorf("%w: %s", errAddress, host)
 		}
 		found = []netip.Addr{ip}
@@ -61,7 +66,7 @@ func (d *pinnedDialer) addresses(ctx context.Context, host string) ([]netip.Addr
 		for _, ip := range found {
 			ip = ip.Unmap()
 			// Link-local holds the cloud metadata services: no name leads there.
-			if ip.IsLinkLocalUnicast() || ip.IsUnspecified() || ip.IsMulticast() || (!isNamed && !isPublic(ip)) {
+			if ip.Zone() != "" || isTranslated(ip) || ip.IsLinkLocalUnicast() || ip.IsUnspecified() || ip.IsMulticast() || (!isNamed && !isPublic(ip)) {
 				return nil, fmt.Errorf("%w: %s resolves to %s", errAddress, host, ip)
 			}
 		}
@@ -75,10 +80,22 @@ func (d *pinnedDialer) addresses(ctx context.Context, host string) ([]netip.Addr
 	return found, nil
 }
 
-var sharedAddressSpace = netip.MustParsePrefix("100.64.0.0/10")
+var (
+	sharedAddressSpace = netip.MustParsePrefix("100.64.0.0/10")
+	// translated prefixes carry an IPv4 address, so 169.254.169.254 or a private
+	// one can hide in them: NAT64, 6to4 and Teredo.
+	translated = []netip.Prefix{
+		netip.MustParsePrefix("64:ff9b::/96"), netip.MustParsePrefix("64:ff9b:1::/48"),
+		netip.MustParsePrefix("2002::/16"), netip.MustParsePrefix("2001::/32"),
+	}
+)
+
+func isTranslated(ip netip.Addr) bool {
+	return slices.ContainsFunc(translated, func(p netip.Prefix) bool { return p.Contains(ip) })
+}
 
 func isPublic(ip netip.Addr) bool {
-	return ip.IsGlobalUnicast() && !ip.IsPrivate() && !sharedAddressSpace.Contains(ip)
+	return ip.IsGlobalUnicast() && !ip.IsPrivate() && !sharedAddressSpace.Contains(ip) && !isTranslated(ip)
 }
 
 func (d *pinnedDialer) dial(ctx context.Context, network, addr string) (net.Conn, error) {
@@ -93,7 +110,7 @@ func (d *pinnedDialer) dial(ctx context.Context, network, addr string) (net.Conn
 	err = fmt.Errorf("no address for %s", host)
 	for _, ip := range ips {
 		var conn net.Conn
-		if conn, err = (&net.Dialer{}).DialContext(ctx, network, net.JoinHostPort(ip.String(), port)); err == nil {
+		if conn, err = (&net.Dialer{Timeout: dialTimeout}).DialContext(ctx, network, net.JoinHostPort(ip.String(), port)); err == nil {
 			return conn, nil
 		}
 	}

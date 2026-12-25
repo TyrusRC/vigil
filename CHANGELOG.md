@@ -8,6 +8,8 @@
 - Parameter names that may change state (`logout`, `reset`, `confirm`, ...) are guessed only with `--no-default-excludes`.
 - Hidden query parameters are probed in batches against a longer list; the state crawl reads sitemaps and frame sources; directory listings are reported.
 - OWASP ZAP is a part of every scan, also with `--safe` (then without attacks). All its traffic goes through a proxy in vigil that enforces scope, methods and rate limit. `vigil tools install zap` installs the pinned release after checking its SHA-256; Java 17+ is needed.
+- `safe` and `no_zap` in the scan `config` of the API, dashboard and MCP server.
+- The Docker image and the GitHub Action contain OWASP ZAP and a Java 21 runtime, both pinned by checksum.
 - `--no-zap`, `--zap-dir` (`VIGIL_ZAP_DIR`) and `--zap-memory`.
 - `stop_reason: tool_missing`: a scan without ZAP is incomplete unless `--no-zap` or `--internal-only` is given.
 - `--oob-server <host or URL>` on `scan`, `web` and `mcp`, and the `oob_server` config key, use a self-hosted interactsh server for out-of-band testing. Its token comes from `VIGIL_OOB_TOKEN` or the `oob_token` config key. A server that cannot be used stops the scan; there is no fallback to the public servers.

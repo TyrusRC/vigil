@@ -22,6 +22,7 @@ import (
 	"github.com/TyrusRC/vigil/internal/scanner"
 	"github.com/TyrusRC/vigil/internal/tools"
 	"github.com/TyrusRC/vigil/internal/webui"
+	"github.com/TyrusRC/vigil/internal/zap"
 )
 
 var (
@@ -54,12 +55,8 @@ func (r scanRunner) Run(ctx context.Context, req api.ScanRequest) (*scanner.Scan
 	if cfg.Profile == "" {
 		cfg.Profile = req.Profile
 	}
-	transport, internalConfig, err := cfg.Build()
+	transport, internalConfig, err := r.configure(cfg)
 	if err != nil {
-		return nil, fmt.Errorf("configure scanner: %w", err)
-	}
-	r.oob.apply(internalConfig)
-	if transport.ZAP, err = zapSettings(false, cfg.Profile, internalConfig, os.Stderr); err != nil {
 		return nil, err
 	}
 	if req.OnFinding != nil {
@@ -73,8 +70,25 @@ func (r scanRunner) Run(ctx context.Context, req api.ScanRequest) (*scanner.Scan
 	if err := s.AddTarget(req.Target); err != nil {
 		return nil, fmt.Errorf("invalid target: %w", err)
 	}
-	registerTools(s, internalConfig)
+	if !cfg.Safe { // external tools decide for themselves what they send
+		registerTools(s, internalConfig)
+	}
 	return s.Scan(ctx)
+}
+
+// configure turns a request into the scanner's configuration. The command line's
+// own scan flags play no part.
+func (r scanRunner) configure(cfg *api.ScanConfig) (*scanner.Config, *scanner.InternalScanConfig, error) {
+	transport, internalConfig, err := cfg.Build()
+	if err != nil {
+		return nil, nil, fmt.Errorf("configure scanner: %w", err)
+	}
+	r.oob.apply(internalConfig)
+	if cfg.Safe {
+		makeSafe(internalConfig) // last, it wins over the rest
+	}
+	transport.ZAP, err = zapSettings(cfg.NoZAP, cfg.NoDefaultExcludes, cfg.Profile, internalConfig, os.Stderr)
+	return transport, internalConfig, err
 }
 
 var webCmd = &cobra.Command{
@@ -162,6 +176,7 @@ func runWeb(cmd *cobra.Command, _ []string) error {
 
 	ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	defer zap.CleanUp() // scans that are still running end with the process
 
 	// Report and open the actual bound port (handles --port 0) at a host the
 	// browser can reach — "localhost" lets the client pick a working family.

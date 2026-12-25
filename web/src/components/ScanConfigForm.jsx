@@ -102,6 +102,8 @@ export function ScanConfigForm({ value, onChange, profiles, detectors }) {
             <label className="check"><input type="checkbox" checked={!!cfg.submit_forms} onChange={e => set({ submit_forms: e.target.checked || undefined })} /> Submit forms while crawling</label>
             <label className="check"><input type="checkbox" checked={!!cfg.no_scope} onChange={e => set({ no_scope: e.target.checked || undefined })} /> Disable scope (test every host)</label>
             <label className="check"><input type="checkbox" checked={!!cfg.no_default_excludes} onChange={e => set({ no_default_excludes: e.target.checked || undefined })} /> Drop default path excludes</label>
+            <label className="check"><input type="checkbox" checked={!!cfg.safe} onChange={e => set({ safe: e.target.checked || undefined })} /> Safe checks only</label>
+            <label className="check"><input type="checkbox" checked={!!cfg.no_zap} onChange={e => set({ no_zap: e.target.checked || undefined })} /> Scan without OWASP ZAP</label>
           </div>
         </div>
       )}
