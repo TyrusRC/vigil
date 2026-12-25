@@ -450,6 +450,16 @@ your own. Templates that are intrusive by id, tag or content, leave the target,
 or need an out-of-band server (without `--oob-server`) are left out. Redirects
 are not followed.
 
+`light` and `standard` send only GET and HEAD requests; `--allow-post` adds the
+templates that also POST, which `maximum` and `custom` always run. POST can
+change data on the target. Templates whose paths are excluded (`--exclude-path`,
+logout and the like), as written or with their payload values, are left out, as
+are those with paths that cannot be checked (payload files, extracted values).
+
+A run is incomplete (`complete: false` in `--summary`, non-zero exit) when the
+engine rejects a selected template or, over `http`, gives up on a target after
+errors or gets no answer from it.
+
 ### Headless / DOM
 
 | Flag | Description |

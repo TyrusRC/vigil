@@ -51,7 +51,7 @@ func (r *ReflectedParamDiscoverer) discoverQuery(ctx context.Context, targetURL 
 	seen := map[string]bool{}
 	for _, list := range [][]string{commonParams, extraQueryParams} {
 		for _, n := range list {
-			if !seen[n] && !existing.Has(n) {
+			if !seen[n] && !existing.Has(n) && r.sends(n) {
 				seen[n] = true
 				names = append(names, n)
 			}

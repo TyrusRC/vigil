@@ -85,6 +85,9 @@ type Filter struct {
 	DenyIDs     []string
 	// AllowOOB keeps templates that wait for an out-of-band callback.
 	AllowOOB bool
+	// AllowPOST keeps templates with requests other than GET and HEAD, which
+	// can change data on the target.
+	AllowPOST bool
 	// Excluded, when set, rejects a template that requests such a path.
 	Excluded func(path string) bool
 }
@@ -149,8 +152,9 @@ type document struct {
 }
 
 type httpRequest struct {
-	Unsafe        bool `yaml:"unsafe"`
-	Redirects     bool `yaml:"redirects"`
+	Method    string `yaml:"method"`
+	Unsafe    bool   `yaml:"unsafe"`
+	Redirects bool   `yaml:"redirects"`
 	// Pipeline and Race send without waiting for the rate limit.
 	Pipeline bool           `yaml:"pipeline"`
 	Race     bool           `yaml:"race"`
@@ -217,6 +221,9 @@ func (f Filter) Check(data []byte) (Template, error) {
 	if err := f.confined(doc); err != nil {
 		return tmpl, err
 	}
+	if !f.AllowPOST && !readOnly(append(doc.HTTP, doc.Requests...)) {
+		return tmpl, fmt.Errorf("sends more than GET and HEAD")
+	}
 
 	if len(f.Severities) > 0 && !slices.Contains(f.Severities, tmpl.Severity) {
 		return tmpl, fmt.Errorf("severity not selected")
@@ -251,8 +258,8 @@ func (f Filter) confined(doc document) error {
 			if m == nil {
 				return fmt.Errorf("path %q does not start at the target", p)
 			}
-			if f.Excluded != nil && f.Excluded(p[len(m[1]):]) {
-				return fmt.Errorf("requests an excluded path")
+			if err := f.checkPath(p[len(m[1]):], doc.Variables, req.Payloads); err != nil {
+				return err
 			}
 		}
 		for _, raw := range req.Raw {
@@ -270,8 +277,12 @@ func (f Filter) confined(doc document) error {
 				if strings.Contains(target, "://") || strings.HasPrefix(target, "//") {
 					return fmt.Errorf("raw request line names a host")
 				}
-				if f.Excluded != nil && f.Excluded(target) {
-					return fmt.Errorf("requests an excluded path")
+				// A placeholder may hold spaces, so take all up to the version.
+				if i := strings.LastIndex(line, " HTTP/"); i >= 0 {
+					_, target, _ = strings.Cut(strings.TrimSpace(line[:i]), " ")
+				}
+				if err := f.checkPath(strings.TrimSpace(target), doc.Variables, req.Payloads); err != nil {
+					return err
 				}
 				break
 			}
@@ -286,6 +297,116 @@ func (f Filter) confined(doc document) error {
 		if q.Address != "" && q.Address != "{{Host}}:{{Port}}" {
 			return fmt.Errorf("ssl address %q is not the target", q.Address)
 		}
+	}
+	return nil
+}
+
+// readOnly reports whether every request uses GET or HEAD.
+func readOnly(requests []httpRequest) bool {
+	safe := func(method string) bool {
+		return method == "" || strings.EqualFold(method, "GET") || strings.EqualFold(method, "HEAD")
+	}
+	for _, req := range requests {
+		if len(req.Raw) == 0 && !safe(req.Method) {
+			return false
+		}
+		for _, raw := range req.Raw {
+			first := true
+			for _, line := range strings.Split(raw, "\n") {
+				fields := strings.Fields(line)
+				if len(fields) < 2 || strings.HasPrefix(fields[0], "@") {
+					continue
+				}
+				// The first line, and any request piggybacked behind it.
+				if (first || requestLine.MatchString(line)) && !safe(fields[0]) {
+					return false
+				}
+				first = false
+			}
+		}
+	}
+	return true
+}
+
+var (
+	requestLine = regexp.MustCompile(`^[A-Z]+ \S+ HTTP/\d`)
+	placeholder = regexp.MustCompile(`\{\{([^{}]*)\}\}|§([^§]*)§`)
+	// Values that name the target or are random: they cannot spell a path.
+	harmless = regexp.MustCompile(`^(BaseURL|RootURL|Hostname|Host|Port|Scheme|interactsh-url|randstr(_\d+)?|(to_lower\(|to_upper\()?rand_[a-z_]+\(.*)$`)
+)
+
+// maxExpansions bounds how many paths one template path may stand for.
+const maxExpansions = 2000
+
+// checkPath rejects a path that is excluded, as written or with any value of
+// its placeholders. A placeholder whose values are not in the template (a
+// payload file, an extracted or computed value) cannot be judged, so the
+// template is rejected too.
+func (f Filter) checkPath(path string, variables, payloads map[string]any) error {
+	if f.Excluded == nil {
+		return nil
+	}
+	todo, n := []string{path}, 0
+	depth := map[string]int{}
+	for len(todo) > 0 {
+		p := todo[len(todo)-1]
+		todo = todo[:len(todo)-1]
+		if n++; n > maxExpansions {
+			return fmt.Errorf("too many paths to check against the exclusions")
+		}
+		at := placeholder.FindStringSubmatchIndex(p)
+		if at == nil {
+			if f.Excluded(p) {
+				return fmt.Errorf("requests an excluded path")
+			}
+			continue
+		}
+		name := strings.TrimSpace(placeholder.ReplaceAllString(p[at[0]:at[1]], "$1$2"))
+		var values []string
+		switch v, ok := payloads[name]; {
+		case ok:
+			values = literals(v) // none for a string: it names a file
+		case harmless.MatchString(name):
+			values = []string{"x"}
+		default:
+			if text, ok := variables[name].(string); ok {
+				values = []string{text}
+			} else {
+				values = literals(variables[name])
+			}
+		}
+		// A value that names itself would never end.
+		if depth[name]++; len(values) == 0 || depth[name] > maxExpansions {
+			return fmt.Errorf("path cannot be checked against the exclusions")
+		}
+		for _, v := range values {
+			todo = append(todo, p[:at[0]]+v+p[at[1]:])
+		}
+	}
+	return nil
+}
+
+// literals returns the values written out in v: a scalar or a list of them. A
+// string payload is the name of a file.
+func literals(v any) []string {
+	switch v := v.(type) {
+	case []any:
+		var out []string
+		for _, item := range v {
+			s := literals(item)
+			if s == nil {
+				if text, ok := item.(string); ok {
+					s = []string{text}
+				}
+			}
+			if s == nil {
+				return nil
+			}
+			out = append(out, s...)
+		}
+		return out
+	case int, bool, float64:
+		return []string{fmt.Sprint(v)}
 	}
 	return nil
 }
