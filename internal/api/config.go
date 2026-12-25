@@ -51,7 +51,7 @@ type ScanConfig struct {
 
 	// Safe is the same as --safe: no checks that store data, lock accounts, load
 	// the target or contact third parties, and no external tools but OWASP ZAP,
-	// which then does not attack.
+	// which then attacks with GET requests only.
 	Safe bool `json:"safe,omitempty"`
 	// NoZAP scans without OWASP ZAP. Otherwise a scan that cannot run it is
 	// incomplete.

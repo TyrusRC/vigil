@@ -48,6 +48,14 @@ var postRules = []string{
 	"40048", // React2Shell
 }
 
+// unsafeRules are those of activeRules that Settings.Safe leaves out.
+var unsafeRules = []string{
+	"7",     // Remote file inclusion: makes the target load a page of a third party
+	"40045", // Spring4Shell: sends POST requests
+	"90017", // XSLT injection: makes the target open connections
+	"90023", // XXE: needs requests with a body
+}
+
 // quietPassiveRules say nothing about the security of a target.
 var quietPassiveRules = []string{
 	"10096", // Timestamp disclosure

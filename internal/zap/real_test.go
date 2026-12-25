@@ -17,6 +17,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -157,7 +158,7 @@ func checkTraffic(t *testing.T, a *app, methods string) {
 		t.Fatal("ZAP requested nothing")
 	}
 	for _, h := range hits {
-		if !strings.Contains(methods, h.method) {
+		if !slices.Contains(strings.Fields(methods), h.method) {
 			t.Errorf("method %s used: %s", h.method, h.uri)
 		}
 		if isDestructive(h.uri) {
@@ -305,6 +306,36 @@ func TestRealZAP_PassiveSendsNoAttacks(t *testing.T) {
 	}
 	if len(byType(res.Findings, missingHeader)) == 0 {
 		t.Errorf("no passive findings: %+v", res.Findings)
+	}
+	t.Logf("%d requests, traffic %+v", len(a.seen()), res.Traffic)
+}
+
+// The operator asked for forms and destructive links as well; safe wins.
+func TestRealZAP_SafeAttacksWithGETOnly(t *testing.T) {
+	third := vulnerable(t, "127.0.0.3", false, "http://127.0.0.3")
+	a := vulnerable(t, "127.0.0.1", false, third.URL)
+	job := realJob(t, false, a.URL+"/")
+	job.Safe, job.SubmitForms, job.AllowDestructive = true, true, true
+	res, err := Run(t.Context(), job)
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkTraffic(t, a, "GET HEAD")
+	for _, h := range a.seen() {
+		if strings.HasPrefix(h.uri, "/comment?") {
+			t.Errorf("form submitted: %+v", h)
+		}
+	}
+	if n := len(third.seen()); n > 0 {
+		t.Errorf("%d requests left the scope", n)
+	}
+	for _, kind := range []string{"Cross-Site Scripting (XSS)", "SQL Injection", "Open Redirect"} {
+		if len(byType(res.Findings, kind)) == 0 {
+			t.Errorf("%s not found", kind)
+		}
+	}
+	if res.TimedOut || len(res.Problems) > 0 {
+		t.Errorf("not complete: %+v", res)
 	}
 	t.Logf("%d requests, traffic %+v", len(a.seen()), res.Traffic)
 }

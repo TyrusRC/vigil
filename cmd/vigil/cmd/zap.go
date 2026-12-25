@@ -56,7 +56,8 @@ func zapSettings(off, allowDestructive bool, profile string, cfg *scanner.Intern
 	s := &zap.Settings{
 		Dir:              zapDir,
 		MemoryMB:         zapMemoryMB,
-		Passive:          cfg.Safe || profile == "passive",
+		Passive:          profile == "passive",
+		Safe:             cfg.Safe,
 		SubmitForms:      cfg.SubmitForms,
 		AllowDestructive: allowDestructive && !cfg.Safe,
 		Log:              log,

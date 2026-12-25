@@ -282,7 +282,7 @@ vigil scan --headless https://example.com
 | `--risk 1-3` | SQLMap-style risk | `1` |
 | `--templates DIR` | Nuclei-style template dir/file; **repeatable** — pass once per path to load the default store and custom templates together (e.g. `--templates ~/nuclei-templates --templates ~/custom-nuclei-templates`) | |
 | `--api-spec URL` | OpenAPI/Swagger JSON; runner exercises every endpoint | |
-| `--safe` | Leave out checks that store data, lock accounts, load the target or contact third parties, and all external tools. Wins over other flags. Payloads are still sent; use `--profile passive` for a read-only scan | off |
+| `--safe` | Leave out checks that store data, lock accounts, load the target or contact third parties, and all external tools except OWASP ZAP, which is then limited to GET requests. Wins over other flags. Payloads are still sent; use `--profile passive` for a read-only scan | off |
 | `--stored-xss` | Enable stored XSS detection (auto at `--level 3+`) | off |
 | `--submit-forms` | Submit discovered forms during crawl to find gated pages | off |
 | `--format LIST` | Output formats: `json`, `html`, `markdown`, `csv`, `sarif`, `junit`, `gitlab` (comma-separated) | `json` |
@@ -481,8 +481,9 @@ vigil tools install zap --from ZAP_2.17.1_Core.zip   # offline; same check
 
 | Scan | ZAP does | Methods |
 |---|---|---|
-| `--safe`, `--profile passive` | follows links and inspects the answers; no attacks | GET, HEAD |
-| default | also attacks query parameters and paths, with rules that neither store data nor load the target | + OPTIONS |
+| `--profile passive` | follows links and inspects the answers; no attacks | GET, HEAD |
+| `--safe` | also attacks query parameters and paths. No forms, and no rules that send a body or make the target contact others | GET, HEAD |
+| default | more rules; none stores data or loads the target | + OPTIONS |
 | `--submit-forms` | also fills in and attacks forms | + POST |
 
 - ZAP reaches targets only through a proxy inside vigil, and does not start
@@ -499,8 +500,9 @@ vigil tools install zap --from ZAP_2.17.1_Core.zip   # offline; same check
 - ZAP's own port on loopback is a proxy that other programs on the machine can
   connect to; ZAP cannot turn that off. vigil refuses everything that comes in
   there, so nobody can use your session through it.
-- ZAP sends at most 30 requests per second (10 when it does not attack), within
-  the scan's `--rate`. It stops after an hour (20 minutes) and the scan is then
+- ZAP sends at most 30 requests per second (10 with `--safe` or without
+  attacks), within the scan's `--rate`. It stops after an hour (20 minutes without
+  attacks) and the scan is then
   incomplete.
 - Its API listens on loopback with a random key. Updates and telemetry are off,
   and its files are deleted when the scan ends or is stopped. If vigil is killed

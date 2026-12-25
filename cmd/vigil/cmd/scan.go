@@ -92,7 +92,7 @@ func init() {
 	scanCmd.Flags().StringVar(&jiraProject, "jira-project", "", "Jira project key for --jira-url (e.g. SEC)")
 	scanCmd.Flags().StringVar(&exportMinSev, "export-min-severity", "high", "Minimum severity to export as issues: critical,high,medium,low")
 	scanCmd.Flags().BoolVar(&exportDryRun, "export-dry-run", false, "Preview the issues that would be filed without sending them")
-	scanCmd.Flags().BoolVar(&safeMode, "safe", false, "Leave out checks that store data, lock accounts, load the target or contact third parties, and all external tools except OWASP ZAP, which then only follows links and looks at the answers. Wins over other flags. Not read-only: payloads are still sent (use --profile passive for that)")
+	scanCmd.Flags().BoolVar(&safeMode, "safe", false, "Leave out checks that store data, lock accounts, load the target or contact third parties, and all external tools except OWASP ZAP, which then attacks with GET requests only and submits no forms. Wins over other flags. Not read-only: payloads are still sent (use --profile passive for that)")
 	scanCmd.Flags().BoolVar(&noRedact, "no-redact", false, "Keep credentials (cookies, Authorization, tokens, passwords) in reports instead of masking them")
 	addOOBFlag(scanCmd)
 	addZAPFlags(scanCmd)

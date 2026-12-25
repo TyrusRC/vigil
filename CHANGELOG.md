@@ -8,6 +8,7 @@
 - Parameter names that may change state (`logout`, `reset`, `confirm`, ...) are guessed only with `--no-default-excludes`.
 - Hidden query parameters are probed in batches against a longer list; the state crawl reads sitemaps and frame sources; directory listings are reported.
 - OWASP ZAP is a part of every scan, also with `--safe` (then without attacks). All its traffic goes through a proxy in vigil that enforces scope, methods and rate limit. `vigil tools install zap` installs the pinned release after checking its SHA-256; Java 17+ is needed.
+- OWASP ZAP is a part of every scan, also with `--safe` (then attacks use GET requests only, without forms). All its traffic goes through a proxy in vigil that enforces scope, methods and rate limit. `vigil tools install zap` installs the pinned release after checking its SHA-256; Java 17+ is needed.
 - `safe` and `no_zap` in the scan `config` of the API, dashboard and MCP server.
 - The Docker image and the GitHub Action contain OWASP ZAP and a Java 21 runtime, both pinned by checksum.
 - `--no-zap`, `--zap-dir` (`VIGIL_ZAP_DIR`) and `--zap-memory`.

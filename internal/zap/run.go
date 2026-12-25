@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -21,8 +22,8 @@ import (
 
 const (
 	// Request rates of the ZAP part, on top of the limit of the whole scan.
-	passiveRate = 10
-	activeRate  = 30
+	gentleRate = 10 // without attacks, and for Safe
+	activeRate = 30
 
 	// Time limits. Past them ZAP is stopped, its alerts so far are kept, and the
 	// result says that it is not complete.
@@ -55,6 +56,9 @@ type Settings struct {
 	// Passive limits ZAP to following links with GET and looking at the
 	// answers. Otherwise it also attacks what it found.
 	Passive bool
+	// Safe limits the attacks to GET and HEAD requests, without forms and with
+	// fewer rules. It wins over SubmitForms and AllowDestructive.
+	Safe bool
 	// SubmitForms lets ZAP send POST requests and fill in forms.
 	SubmitForms bool
 	Strength    string // of the active scan; "" means StrengthMedium
@@ -74,12 +78,24 @@ func (s *Settings) Validate() error {
 
 func (s *Settings) methods() []string {
 	switch {
-	case s.Passive:
+	case s.Passive || s.Safe:
 		return []string{"GET", "HEAD"}
 	case s.SubmitForms:
 		return []string{"GET", "HEAD", "OPTIONS", "POST"}
 	default:
 		return []string{"GET", "HEAD", "OPTIONS"}
+	}
+}
+
+// rules returns the active rules for this safety level.
+func (s *Settings) rules() []string {
+	switch {
+	case s.Safe:
+		return slices.DeleteFunc(slices.Clone(activeRules), func(id string) bool { return slices.Contains(unsafeRules, id) })
+	case s.SubmitForms:
+		return slices.Concat(activeRules, postRules)
+	default:
+		return activeRules
 	}
 }
 
@@ -112,13 +128,19 @@ func Run(ctx context.Context, job Job) (*Result, error) {
 	if err := job.Validate(); err != nil {
 		return nil, err
 	}
+	if job.Safe {
+		job.SubmitForms, job.AllowDestructive = false, false
+	}
 	install, err := Find(ctx, job.Dir)
 	if err != nil {
 		return nil, err
 	}
 	rate, limit := float64(activeRate), activeTime
 	if job.Passive {
-		rate, limit = passiveRate, passiveTime
+		limit = passiveTime
+	}
+	if job.Passive || job.Safe {
+		rate = gentleRate
 	}
 	proxy, err := StartProxy(ctx, ProxyConfig{
 		Client: job.Client, Scope: job.Scope, Targets: job.Targets,
@@ -298,7 +320,7 @@ func (s *session) configure(ctx context.Context) error {
 		one("spider/action/setOptionMaxChildren", "Integer", strconv.Itoa(spiderChildren)),
 		one("spider/action/setOptionThreadCount", "Integer", "2"),
 		one("spider/action/setOptionLogoutAvoidance", "Boolean", strconv.FormatBool(!s.AllowDestructive)),
-		one("spider/action/setOptionProcessForm", "Boolean", strconv.FormatBool(!s.Passive)),
+		one("spider/action/setOptionProcessForm", "Boolean", strconv.FormatBool(!s.Passive && !s.Safe)),
 		one("spider/action/setOptionPostForm", "Boolean", strconv.FormatBool(s.SubmitForms && !s.Passive)),
 	}
 	for _, origin := range s.origins() {
@@ -313,14 +335,10 @@ func (s *session) configure(ctx context.Context) error {
 		if strength == "" {
 			strength = StrengthMedium
 		}
-		rules := activeRules
-		if s.SubmitForms {
-			rules = append(append([]string{}, activeRules...), postRules...)
-		}
 		steps = append(steps,
 			step{"ascan/action/addScanPolicy", map[string]string{"scanPolicyName": policyName, "alertThreshold": "MEDIUM", "attackStrength": strength}},
 			one("ascan/action/disableAllScanners", "scanPolicyName", policyName),
-			step{"ascan/action/enableScanners", map[string]string{"scanPolicyName": policyName, "ids": strings.Join(rules, ",")}},
+			step{"ascan/action/enableScanners", map[string]string{"scanPolicyName": policyName, "ids": strings.Join(s.rules(), ",")}},
 			one("ascan/action/setOptionThreadPerHost", "Integer", "4"),
 		)
 	}
