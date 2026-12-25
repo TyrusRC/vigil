@@ -22,12 +22,13 @@ const (
 	StopTargetUnreachable = "target_unreachable" // the host stopped answering, or never did
 	StopTimeLimit         = "time_limit"         // a time limit cut checks short
 	StopError             = "error"              // a check or tool failed
+	StopToolMissing       = "tool_missing"       // a tool that is part of the scan is not installed
 	StopParameterLimit    = "parameter_limit"    // more parameters than the scan tests
 	StopUnknown           = "unknown"            // a stored scan that did not record its completeness
 )
 
 // stopOrder ranks the reasons, most important first, for a summary of several.
-var stopOrder = []string{StopInterrupted, StopTargetUnreachable, StopTimeLimit, StopError, StopParameterLimit, StopUnknown}
+var stopOrder = []string{StopInterrupted, StopTargetUnreachable, StopTimeLimit, StopError, StopToolMissing, StopParameterLimit, StopUnknown}
 
 func worseStop(a, b string) string {
 	for _, r := range stopOrder {

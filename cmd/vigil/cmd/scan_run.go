@@ -219,8 +219,12 @@ func runScan(cmd *cobra.Command, args []string) error {
 	if err := applySkip(internalConfig, skipDetectors); err != nil {
 		return err
 	}
+	internalOnlyAsked := internalOnly // --safe sets it too
 	if safeMode {
 		applySafe(internalConfig, os.Stderr)
+	}
+	if config.ZAP, err = zapSettings(internalOnlyAsked, profile, internalConfig, os.Stderr); err != nil {
+		return err
 	}
 	oobCfg.apply(internalConfig)
 	internalConfig.Scope = scanScope

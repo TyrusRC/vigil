@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"context"
 	"fmt"
 
 	"github.com/TyrusRC/vigil/internal/tools/commix"
@@ -11,6 +12,7 @@ import (
 	"github.com/TyrusRC/vigil/internal/tools/nuclei"
 	"github.com/TyrusRC/vigil/internal/tools/sqlmap"
 	"github.com/TyrusRC/vigil/internal/tools/wpscan"
+	"github.com/TyrusRC/vigil/internal/zap"
 	"github.com/spf13/cobra"
 )
 
@@ -126,6 +128,13 @@ func getRegisteredTools() []toolInfo {
 		available:   kt.IsAvailable(),
 		description: "Advanced web crawler with headless support (thorough profile)",
 	})
+
+	// ZAP — part of every scan
+	z := toolInfo{name: "zap", description: "OWASP ZAP — part of every scan; install it with `vigil tools install zap`"}
+	if _, err := zap.Find(context.Background(), zapDir); err == nil {
+		z.version, z.available = zap.Version, true
+	}
+	tools = append(tools, z)
 
 	return tools
 }

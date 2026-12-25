@@ -8,6 +8,7 @@ import (
 	"github.com/TyrusRC/vigil/internal/core"
 	"github.com/TyrusRC/vigil/internal/scanstore"
 	"github.com/TyrusRC/vigil/internal/tools"
+	"github.com/TyrusRC/vigil/internal/zap"
 )
 
 // Config holds scanner configuration.
@@ -42,6 +43,10 @@ type Config struct {
 	// Thorough enables extra external tools (commix, feroxbuster, katana)
 	// in addition to the core set (sqlmap, dalfox, nikto, nuclei).
 	Thorough bool
+
+	// ZAP makes OWASP ZAP a part of the scan. When it is set and ZAP is not
+	// installed, the scan is incomplete. Nil scans without ZAP on purpose.
+	ZAP *zap.Settings
 
 	// Resume settings. CheckpointPath, when set, records scan progress per
 	// target so an interrupted scan can resume. ResumePath, when set, loads a
