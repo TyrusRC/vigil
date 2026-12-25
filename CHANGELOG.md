@@ -3,8 +3,14 @@
 ## Unreleased
 
 ### Added
+- `vigil templates` runs signed Nuclei templates with the embedded Nuclei engine (v3.11.1): `http`, `dns` and `ssl`, scan levels, deny lists by id, tag and content, rate limit, JSON lines and error log in Nuclei's format.
+- `--content-discovery` (with `--content-wordlist`) and `--archive-urls` (with `--archive-sources`) add scan targets. Archive lookups are off under `--safe`.
+- Hidden query parameters are probed in batches against a longer list; the state crawl reads sitemaps and frame sources; directory listings are reported.
 - `--oob-server <host or URL>` on `scan`, `web` and `mcp`, and the `oob_server` config key, use a self-hosted interactsh server for out-of-band testing. Its token comes from `VIGIL_OOB_TOKEN` or the `oob_token` config key. A server that cannot be used stops the scan; there is no fallback to the public servers.
 - `web` and `mcp` accept `--config`, and read `oob_server` / `oob_token` from it or from a `vigil.yaml` in the working directory.
+
+### Removed
+- The arjun, ghauri and tplmap wrappers (no longer maintained) and the gau wrapper (replaced by `--archive-urls`).
 
 ### Changed
 - `--no-oob`, `--safe` and profiles without OOB also pass `-no-interactsh` to an external `nuclei` run (`--nuclei`).
