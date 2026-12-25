@@ -8,12 +8,9 @@ import (
 
 	"github.com/TyrusRC/vigil/internal/core"
 	"github.com/TyrusRC/vigil/internal/scanner"
-	"github.com/TyrusRC/vigil/internal/tools/arjun"
 	"github.com/TyrusRC/vigil/internal/tools/commix"
 	"github.com/TyrusRC/vigil/internal/tools/dalfox"
 	"github.com/TyrusRC/vigil/internal/tools/feroxbuster"
-	"github.com/TyrusRC/vigil/internal/tools/gau"
-	"github.com/TyrusRC/vigil/internal/tools/ghauri"
 	"github.com/TyrusRC/vigil/internal/tools/katana"
 	"github.com/TyrusRC/vigil/internal/tools/nikto"
 	"github.com/TyrusRC/vigil/internal/tools/nuclei"
@@ -129,14 +126,6 @@ func registerTools(s *scanner.Scanner, cfg *scanner.InternalScanConfig) {
 	commixTool := commix.New()
 	s.RegisterTool(commixTool)
 
-	// Ghauri — fast SQLi scanner (alternative to sqlmap)
-	ghauriTool := ghauri.New().WithOptions(ghauri.Options{
-		Level:   level,
-		Risk:    risk,
-		Threads: concurrency,
-	})
-	s.RegisterTool(ghauriTool)
-
 	// Nikto — web server scanner
 	niktoTool := nikto.New()
 	s.RegisterTool(niktoTool)
@@ -150,14 +139,9 @@ func registerTools(s *scanner.Scanner, cfg *scanner.InternalScanConfig) {
 	// Feroxbuster — directory fuzzing
 	s.RegisterTool(feroxbuster.New())
 
-	// Arjun — hidden parameter discovery
-	s.RegisterTool(arjun.New())
-
 	// Katana — advanced web crawler
 	s.RegisterTool(katana.New())
 
-	// Gau — historical URL discovery
-	s.RegisterTool(gau.New())
 }
 
 // parseHeaderArray parses repeated 'Key: Value' header flags into a map.

@@ -198,7 +198,8 @@ func init() {
 	scanCmd.Flags().BoolVar(&captureTraffic, "capture", false, "Record full request/response traffic for the web UI's Traffic view. Routes every external tool through a local proxy — adds latency, so off by default")
 	scanCmd.Flags().BoolVar(&contentDiscovery, "content-discovery", false, "Request a built-in list of common paths and scan the ones that exist (GET only)")
 	scanCmd.Flags().StringVar(&contentWordlist, "content-wordlist", "", "Path list for --content-discovery, one per line (replaces the built-in list)")
-	scanCmd.Flags().BoolVar(&archiveURLs, "archive-urls", false, "Also scan URLs the Wayback Machine has seen on the target host. Sends the host name to web.archive.org; off under --safe")
+	scanCmd.Flags().BoolVar(&archiveURLs, "archive-urls", false, "Also scan URLs public archives have seen on the target host. Sends the host name to those services; off under --safe")
+	scanCmd.Flags().StringSliceVar(&archiveSources, "archive-sources", nil, "Services --archive-urls asks: wayback,commoncrawl,otx,urlscan (default: all)")
 	hideLegacyToggles(scanCmd)
 }
 

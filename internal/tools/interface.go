@@ -9,7 +9,7 @@ import (
 )
 
 // NormalizeURLForIPv4 replaces IPv6 loopback [::1] with 127.0.0.1 in
-// URLs. Some tools (ghauri, commix, tplmap) crash on IPv6 bracket
+// URLs. Some tools (commix) crash on IPv6 bracket
 // notation because they split on ':' naively.
 func NormalizeURLForIPv4(u string) string {
 	u = strings.ReplaceAll(u, "[::1]", "127.0.0.1")
@@ -204,7 +204,7 @@ type ToolResult struct {
 	// Errors encountered
 	Errors []string
 
-	// Discovery results (for tools like arjun, katana, feroxbuster that
+	// Discovery results (for tools like katana, feroxbuster that
 	// discover new endpoints/params rather than finding vulnerabilities).
 	IsDiscovery     bool
 	DiscoveredURLs  []string
