@@ -109,8 +109,11 @@ var (
 		regexp.MustCompile(`gid=`),
 	}
 	httpBase = regexp.MustCompile(`^(\{\{BaseURL\}\}|\{\{RootURL\}\}|\{\{Scheme\}\}://\{\{Hostname\}\})([/?]|$)`)
-	// @Host: moves the connection; a plain Host header does not.
-	rawHost = regexp.MustCompile(`(?im)^[ \t]*@Host:[ \t]*(\S.*?)[ \t\r]*$`)
+	// @Host: moves the connection; a plain Host header does not. The engine
+	// lets the value sit on a following line, so every line naming it must be
+	// exactly one that keeps the target.
+	hostAnnotation = regexp.MustCompile(`(?i)@host\b`)
+	targetHost     = regexp.MustCompile(`^[ \t]*@Host:[ \t]*((https?|\{\{Scheme\}\})://)?\{\{Hostname\}\}[ \t\r]*$`)
 	// A flow script that could point the requests elsewhere or open its own
 	// connections.
 	foreignFlow = regexp.MustCompile("[\"'`](BaseURL|RootURL|Hostname|Scheme)[\"'`]|(^|[^A-Za-z_])require([^A-Za-z_]|$)|is(UDP)?PortOpen")
@@ -146,6 +149,11 @@ type document struct {
 }
 
 type httpRequest struct {
+	Unsafe        bool `yaml:"unsafe"`
+	Redirects     bool `yaml:"redirects"`
+	// Pipeline and Race send without waiting for the rate limit.
+	Pipeline bool           `yaml:"pipeline"`
+	Race     bool           `yaml:"race"`
 	Path     []string       `yaml:"path"`
 	Raw      []string       `yaml:"raw"`
 	Payloads map[string]any `yaml:"payloads"`
@@ -231,6 +239,13 @@ func (f Filter) confined(doc document) error {
 		if redefinesTarget(req.Payloads) {
 			return fmt.Errorf("redefines the target")
 		}
+		// The engine's raw client follows these even with redirects off.
+		if req.Unsafe && req.Redirects {
+			return fmt.Errorf("follows redirects off the target")
+		}
+		if req.Pipeline || req.Race {
+			return fmt.Errorf("escapes the rate limit")
+		}
 		for _, p := range req.Path {
 			m := httpBase.FindStringSubmatch(p)
 			if m == nil {
@@ -241,9 +256,9 @@ func (f Filter) confined(doc document) error {
 			}
 		}
 		for _, raw := range req.Raw {
-			for _, m := range rawHost.FindAllStringSubmatch(raw, -1) {
-				if m[1] != "{{Hostname}}" {
-					return fmt.Errorf("raw request names host %q", m[1])
+			for _, line := range strings.Split(raw, "\n") {
+				if hostAnnotation.MatchString(line) && !targetHost.MatchString(line) {
+					return fmt.Errorf("raw request names another host")
 				}
 			}
 			for _, line := range strings.Split(raw, "\n") {
@@ -263,7 +278,7 @@ func (f Filter) confined(doc document) error {
 		}
 	}
 	for _, q := range doc.DNS {
-		if !strings.Contains(q.Name, "{{FQDN}}") || len(q.Resolvers) > 0 || q.Trace {
+		if !strings.HasSuffix(strings.TrimSuffix(q.Name, "."), "{{FQDN}}") || len(q.Resolvers) > 0 || q.Trace {
 			return fmt.Errorf("dns query is not about the target")
 		}
 	}
@@ -273,6 +288,14 @@ func (f Filter) confined(doc document) error {
 		}
 	}
 	return nil
+}
+
+func lower(values []string) []string {
+	out := make([]string, len(values))
+	for i, v := range values {
+		out[i] = strings.ToLower(strings.TrimSpace(v))
+	}
+	return out
 }
 
 func redefinesTarget(values map[string]any) bool {
@@ -317,6 +340,7 @@ var quoted = regexp.MustCompile(` "[^"]*"`)
 // may run. Unreadable roots are an error; rejected files are only counted.
 func (f Filter) Select(roots []string) (Selection, error) {
 	sel := Selection{Dropped: map[string]int{}}
+	f.Severities, f.Tags, f.ExcludeTags = lower(f.Severities), lower(f.Tags), lower(f.ExcludeTags)
 	if _, ok := sectionsOf[f.Protocol]; !ok {
 		return sel, fmt.Errorf("unknown protocol %q (http, dns, ssl)", f.Protocol)
 	}

@@ -33,7 +33,8 @@ var templatesCmd = &cobra.Command{
 Matches are written to stdout as JSON lines in Nuclei's format.
 
 Only signed templates run. To trust your own signature, set
-NUCLEI_USER_CERTIFICATE to the public certificate. Templates that change or
+NUCLEI_USER_CERTIFICATE to the public certificate (a certificate left in
+nuclei's keys directory is trusted too). Templates that change or
 run something on a target, flood it or log in with default credentials never
 run, and no out-of-band server is contacted unless --oob-server names one.`,
 	Example: `  vigil templates --templates ./nuclei-templates --level light https://app.example.com
@@ -60,11 +61,11 @@ func init() {
 	f.StringArrayVar(&o.excludePaths, "exclude-path", nil, "Leave out templates requesting a path that matches (repeatable)")
 	f.StringSliceVar(&o.denyHosts, "exclude-host", nil, "Never connect to these hosts or CIDRs")
 	f.BoolVar(&o.restrictLocal, "restrict-local", false, "Never connect to private or loopback addresses")
-	f.IntVar(&o.rate, "rate", 50, "Requests per second")
+	f.IntVar(&o.rate, "rate", 50, "Requests per second (does not limit the ssl protocol's handshakes)")
 	f.IntVarP(&o.threads, "concurrency", "c", 10, "Templates run at a time")
 	f.StringArrayVarP(&o.headers, "header", "H", nil, "Header sent with every HTTP request (repeatable)")
 	f.StringVar(&o.headersFile, "header-file", "", "File with one 'Name: value' header per line (keeps secrets off the command line)")
-	f.StringVar(&o.resolversFile, "resolvers", "", "File with one DNS resolver per line")
+	f.StringVar(&o.resolversFile, "resolvers", "", "File with one DNS resolver per line (default: public resolvers, which then see the names)")
 	f.StringVar(&o.proxy, "proxy", "", "HTTP or SOCKS5 proxy")
 	f.StringVar(&o.oobServer, "oob-server", "", "Your interactsh server; without it templates needing callbacks do not run (token: VIGIL_OOB_TOKEN)")
 	f.StringVar(&o.errorLog, "error-log", "", "Write one JSON line per failed request (nuclei -elog format)")
@@ -101,6 +102,9 @@ func runTemplates(cmd *cobra.Command, args []string) error {
 		}
 	}
 
+	if o.proxy != "" && (o.protocol != "http" || o.restrictLocal || len(o.denyHosts) > 0) {
+		return fmt.Errorf("--proxy only carries http, and cannot be combined with --restrict-local or --exclude-host")
+	}
 	guard, err := templateScope(targets, o.scopeHosts, o.excludePaths)
 	if err != nil {
 		return err
@@ -117,10 +121,7 @@ func runTemplates(cmd *cobra.Command, args []string) error {
 		Tags:        o.tags,
 		ExcludeTags: o.excludeTags,
 		AllowOOB:    o.oobServer != "",
-		Excluded: func(path string) bool {
-			origin, _ := url.Parse(asURL(targets[0]))
-			return !guard.InScope(origin.Scheme + "://" + origin.Host + "/" + strings.TrimPrefix(path, "/"))
-		},
+		Excluded:    excludedForAny(guard, targets),
 	}
 	if o.denyFile != "" {
 		data, err := os.ReadFile(o.denyFile)
@@ -236,6 +237,26 @@ func asURL(target string) string {
 		target = "http://" + target
 	}
 	return strings.TrimRight(target, "/")
+}
+
+// excludedForAny reports whether a template path is excluded on any target,
+// whether it is joined to the site root ({{RootURL}}) or to the target's own
+// path ({{BaseURL}}).
+func excludedForAny(guard *scope.Scope, targets []string) func(string) bool {
+	return func(path string) bool {
+		path = "/" + strings.TrimPrefix(path, "/")
+		for _, t := range targets {
+			u, err := url.Parse(asURL(t))
+			if err != nil {
+				return true
+			}
+			origin := u.Scheme + "://" + u.Host
+			if guard.Excluded(origin+path) || guard.Excluded(origin+strings.TrimRight(u.EscapedPath(), "/")+path) {
+				return true
+			}
+		}
+		return false
+	}
 }
 
 // templateScope limits a run to hosts, by default those of its targets, and

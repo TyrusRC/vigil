@@ -34,6 +34,18 @@ func TestTemplateScope(t *testing.T) {
 	}
 }
 
+func TestExcludedForAny(t *testing.T) {
+	targets := []string{"https://a.test", "https://b.test/app"}
+	guard, err := templateScope(targets, nil, []string{"^/app/x"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	excluded := excludedForAny(guard, targets)
+	if !excluded("/x") || excluded("/y") {
+		t.Error("a path excluded under a target's base path must be left out, others kept")
+	}
+}
+
 func TestTemplateRootsNeedsTheBundleLayout(t *testing.T) {
 	if _, err := templateRoots(t.TempDir(), "standard", "http"); err == nil {
 		t.Error("an empty bundle must be an error")

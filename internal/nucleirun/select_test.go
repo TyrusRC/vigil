@@ -33,9 +33,13 @@ func TestFilterCheck(t *testing.T) {
 		{name: "oob allowed", template: base + "      - '{{BaseURL}}/?u={{interactsh-url}}'\n", filter: Filter{AllowOOB: true}},
 		{name: "other host", template: replace("{{BaseURL}}/x", "https://example.org/x"), want: "does not start at the target"},
 		{name: "base suffix", template: replace("{{BaseURL}}/x", "{{BaseURL}}.evil.test/x"), want: "does not start at the target"},
-		{name: "raw host", template: replace("path:\n      - '{{BaseURL}}/x'", "raw:\n      - |\n        @Host: evil.test\n        GET / HTTP/1.1\n"), want: "raw request names host"},
+		{name: "raw host", template: replace("path:\n      - '{{BaseURL}}/x'", "raw:\n      - |\n        @Host: evil.test\n        GET / HTTP/1.1\n"), want: "another host"},
 		{name: "flow", template: base + "flow: |\n  set(\"Hostname\", \"evil.test\"); http()\n", want: "flow script"},
 		{name: "variables", template: base + "variables:\n  BaseURL: http://evil.test\n", want: "redefines the target"},
+		{name: "host next line", template: replace("path:\n      - '{{BaseURL}}/x'", "raw:\n      - |\n        @Host:\n        evil.test\n        GET / HTTP/1.1\n"), want: "another host"},
+		{name: "unsafe redirects", template: base + "    unsafe: true\n    redirects: true\n", want: "follows redirects"},
+		{name: "race", template: base + "    race: true\n", want: "rate limit"},
+		{name: "user tag case", template: base, want: "excluded tag", filter: Filter{ExcludeTags: []string{"config"}}},
 		{name: "excluded path", template: replace("/x", "/logout"), want: "excluded path", filter: Filter{Excluded: excluded}},
 		{name: "self-contained", template: base + "self-contained: true\n", want: "self-contained"},
 		{name: "code", template: base + "code:\n  - engine: [sh]\n", want: "uses protocol"},
@@ -54,6 +58,13 @@ func TestFilterCheck(t *testing.T) {
 		case c.want != "" && (err == nil || !strings.Contains(err.Error(), c.want)):
 			t.Errorf("%s: got %v, want %q", c.name, err, c.want)
 		}
+	}
+}
+
+func TestDNSNameMustEndAtTarget(t *testing.T) {
+	const tmpl = "id: d\ninfo:\n  tags: dns\ndns:\n  - name: '{{FQDN}}.other.test'\n    type: A\n"
+	if _, err := (Filter{Protocol: "dns"}).Check([]byte(tmpl)); err == nil {
+		t.Error("a name under another domain was accepted")
 	}
 }
 
