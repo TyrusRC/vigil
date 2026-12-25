@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"reflect"
 	"syscall"
 
 	"github.com/spf13/cobra"
@@ -68,7 +69,33 @@ func zapSettings(off, allowDestructive bool, profile string, cfg *scanner.Intern
 	case "thorough":
 		s.Strength = zap.StrengthHigh
 	}
+	for _, note := range s.Select(skippedClasses(profile, cfg), cfg.OnlyTests, cfg.OnlyParams) {
+		fmt.Fprintln(log, "[!] "+note)
+	}
 	return s, s.Validate()
+}
+
+// skippedClasses names the detector classes that run in this profile but were
+// turned off for the scan (--skip, --no-<class>, the API's detectors). What
+// --safe turns off does not count: ZAP has its own limits for that.
+func skippedClasses(profile string, cfg *scanner.InternalScanConfig) []string {
+	base := scanner.GetProfile(profile).Config
+	safe := map[string]bool{}
+	if cfg.Safe {
+		for _, fields := range unsafeChecks {
+			for _, f := range fields {
+				safe[f] = true
+			}
+		}
+	}
+	on, now := reflect.ValueOf(base).Elem(), reflect.ValueOf(cfg).Elem()
+	var out []string
+	for _, c := range detectorClasses {
+		if f := on.FieldByName(c.field); f.IsValid() && f.Bool() && !now.FieldByName(c.field).Bool() && !safe[c.field] {
+			out = append(out, c.name)
+		}
+	}
+	return out
 }
 
 var toolsInstallCmd = &cobra.Command{

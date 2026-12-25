@@ -164,6 +164,14 @@ func (g guardedTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	return resp, nil
 }
 
+// IdentityCookie returns the Cookie header a request without one of its own
+// gets: from live headers, else the static headers, else the cookie setting.
+func (c *Client) IdentityCookie() string {
+	req := &http.Request{Header: http.Header{}}
+	c.identify(req, false)
+	return req.Header.Get("Cookie")
+}
+
 // identify adds the configured identity to a request, keeping what the caller
 // already set. Without credentials only the User-Agent and plain headers are
 // added.

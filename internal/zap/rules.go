@@ -1,5 +1,10 @@
 package zap
 
+import (
+	"slices"
+	"strings"
+)
+
 // activeRules are the active scan rules of the pinned release that vigil runs.
 // It is an allow list: a rule that is not listed never runs. Left out are
 //
@@ -61,6 +66,72 @@ var quietPassiveRules = []string{
 	"10096", // Timestamp disclosure
 	"10109", // Modern web application
 	"10116", // ZAP is out of date
+}
+
+// classRules are the rules that test what one of vigil's detector classes tests:
+// active rules and passive ones.
+var classRules = map[string][]string{
+	"sqli":             {"40018"},
+	"xss":              {"40012"},
+	"cmdi":             {"90020", "90019", "10048", "40045", "20018", "40048"},
+	"lfi":              {"6"},
+	"rfi":              {"7"},
+	"xxe":              {"90023"},
+	"ssti":             {"90035"},
+	"open-redirect":    {"20019"},
+	"crlf":             {"40003"},
+	"xpath":            {"90021"},
+	"xslt":             {"90017"},
+	"ssi":              {"40009"},
+	"padding-oracle":   {"90024"},
+	"exposure":         {"0", "10045", "20017", "40028", "40029", "40032", "40034", "40035", "40042"},
+	"security-headers": {"10015", "10019", "10020", "10021", "10035", "10036", "10037", "10038", "10055", "10061"},
+	"session-mgmt":     {"10010", "10011", "10054", "90033"},
+	"csrf":             {"10202"},
+	"cors":             {"10098"},
+	"data-exposure":    {"10024", "10025", "10062"},
+	"stack-trace":      {"10023", "90022"},
+	"tabnabbing":       {"10108"},
+}
+
+// Select applies the operator's choice of detector classes: the rules of the
+// skipped ones do not run and, when only is not empty, neither does anything
+// but the rules of those classes (passive rules of no class still run, they send
+// nothing). ZAP cannot be limited to certain parameters, so with params it does
+// not attack. It returns what of the choice ZAP cannot follow as asked.
+func (s *Settings) Select(skipped, only, params []string) []string {
+	var notes, unmapped []string
+	for _, class := range skipped {
+		if rules, ok := classRules[class]; ok {
+			s.SkipRules = append(s.SkipRules, rules...)
+		} else {
+			unmapped = append(unmapped, class)
+		}
+	}
+	if len(unmapped) > 0 {
+		notes = append(notes, "no OWASP ZAP rule is turned off for "+strings.Join(unmapped, ", ")+"; its rules that match no class still run")
+	}
+	if len(only) > 0 {
+		var wanted []string
+		for _, class := range only {
+			wanted = append(wanted, classRules[strings.ToLower(strings.TrimSpace(class))]...)
+		}
+		all := slices.Concat(activeRules, postRules)
+		for _, rules := range classRules {
+			all = append(all, rules...)
+		}
+		slices.Sort(all)
+		s.SkipRules = append(s.SkipRules, without(slices.Compact(all), wanted)...)
+		if !s.Passive && len(s.rules()) == 0 {
+			s.Passive = true
+			notes = append(notes, "OWASP ZAP has no attack rule for "+strings.Join(only, ", ")+": it only follows links and inspects the answers")
+		}
+	}
+	if len(params) > 0 && !s.Passive {
+		s.Passive = true
+		notes = append(notes, "OWASP ZAP cannot test only certain parameters: it does not attack, it only follows links and inspects the answers")
+	}
+	return notes
 }
 
 // identity says which vigil finding type an alert corresponds to.

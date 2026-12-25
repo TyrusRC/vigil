@@ -326,7 +326,7 @@ func (p *Proxy) identify(out *http.Request) {
 	if len(own) == 0 {
 		return
 	}
-	configured := p.client.CurrentCookie()
+	configured := p.client.IdentityCookie()
 	names := map[string]bool{}
 	for _, c := range (&http.Request{Header: http.Header{"Cookie": {configured}}}).Cookies() {
 		names[c.Name] = true
