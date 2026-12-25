@@ -65,7 +65,9 @@ type Settings struct {
 	// AllowDestructive drops the built-in refusal of delete, logout, etc. links.
 	AllowDestructive bool
 	Definitions      []Definition
-	Log              io.Writer // progress for people; nil for none
+	// SkipRules are ids of rules that must not run, see Select.
+	SkipRules []string
+	Log       io.Writer // progress for people; nil for none
 }
 
 // Validate reports settings that cannot work.
@@ -87,11 +89,25 @@ func (s *Settings) methods() []string {
 	}
 }
 
-// rules returns the active rules for this safety level.
+// rules returns the active rules for this safety level and selection.
 func (s *Settings) rules() []string {
+	return without(s.safetyRules(), s.SkipRules)
+}
+
+// without returns ids minus drop, leaving both alone.
+func without(ids, drop []string) []string {
+	return slices.DeleteFunc(slices.Clone(ids), func(id string) bool { return slices.Contains(drop, id) })
+}
+
+// passiveOff are the passive rules that do not run.
+func (s *Settings) passiveOff() []string {
+	return slices.Concat(quietPassiveRules, without(s.SkipRules, slices.Concat(activeRules, postRules)))
+}
+
+func (s *Settings) safetyRules() []string {
 	switch {
 	case s.Safe:
-		return slices.DeleteFunc(slices.Clone(activeRules), func(id string) bool { return slices.Contains(unsafeRules, id) })
+		return without(activeRules, unsafeRules)
 	case s.SubmitForms:
 		return slices.Concat(activeRules, postRules)
 	default:
@@ -123,7 +139,8 @@ type Result struct {
 // Run scans the targets with ZAP. Whatever way it returns, ZAP is gone and its
 // files are deleted. The error wraps ErrMissing when ZAP is not installed. When
 // ctx ends during the scan, all traffic stops at once and Run returns ctx's error
-// together with what ZAP had found.
+// together with what ZAP had found. When the scan fails after ZAP got its
+// targets, the findings it can still give come with the error.
 func Run(ctx context.Context, job Job) (*Result, error) {
 	if err := job.Validate(); err != nil {
 		return nil, err
@@ -180,8 +197,13 @@ func Run(ctx context.Context, job Job) (*Result, error) {
 	work, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
 
+	result, err := s.conclude(ctx, work, s.scan(work), proxy, z.output)
+	return result, err
+}
+
+// conclude turns the outcome of the scan into the result of Run.
+func (s *session) conclude(ctx, work context.Context, err error, proxy *Proxy, output fmt.Stringer) (*Result, error) {
 	result := &Result{}
-	err = s.scan(work)
 	switch {
 	case ctx.Err() != nil:
 		// The proxy closed with ctx, so ZAP cannot send anything any more.
@@ -195,12 +217,19 @@ func Run(ctx context.Context, job Job) (*Result, error) {
 		_ = s.call(ctx, "spider/action/stopAllScans", nil)
 		_ = s.call(ctx, "ascan/action/stopAllScans", nil)
 	case err != nil:
-		return nil, s.explain(err, z.output)
+		cause := s.explain(err, output)
+		// ZAP may still be there to say what it had found until now.
+		late, cancel := context.WithTimeout(ctx, lateTime)
+		defer cancel()
+		result.Findings, _ = s.findings(late)
+		result.Traffic = proxy.Traffic()
+		return result, cause
 	}
 	if result.Findings, err = s.findings(ctx); ctx.Err() != nil {
 		return result, ctx.Err()
 	} else if err != nil {
-		return nil, s.explain(err, z.output)
+		result.Traffic = proxy.Traffic()
+		return result, s.explain(err, output)
 	}
 	if len(result.Findings) == maxFindings {
 		result.Problems = append(result.Problems, fmt.Sprintf("only the first %d findings are listed", maxFindings))
@@ -211,7 +240,7 @@ func Run(ctx context.Context, job Job) (*Result, error) {
 	if t.Forwarded > 0 && t.Failed*10 > t.Forwarded+t.Failed {
 		result.Problems = append(result.Problems, fmt.Sprintf("%d of %d requests got no answer", t.Failed, t.Forwarded+t.Failed))
 	}
-	job.logf("OWASP ZAP done: %d requests sent, refused by the scan proxy: %v, %d findings", t.Forwarded+t.Failed, t.Refused, len(result.Findings))
+	s.logf("OWASP ZAP done: %d requests sent, refused by the scan proxy: %v, %d findings", t.Forwarded+t.Failed, t.Refused, len(result.Findings))
 	return result, nil
 }
 
@@ -315,7 +344,7 @@ func (s *session) configure(ctx context.Context) error {
 	one := func(method, name, value string) step { return step{method, map[string]string{name: value}} }
 	steps := []step{
 		one("context/action/newContext", "contextName", contextName),
-		one("pscan/action/disableScanners", "ids", strings.Join(quietPassiveRules, ",")),
+		one("pscan/action/disableScanners", "ids", strings.Join(s.passiveOff(), ",")),
 		one("spider/action/setOptionMaxDepth", "Integer", strconv.Itoa(spiderDepth)),
 		one("spider/action/setOptionMaxChildren", "Integer", strconv.Itoa(spiderChildren)),
 		one("spider/action/setOptionThreadCount", "Integer", "2"),

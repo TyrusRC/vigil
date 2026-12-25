@@ -517,6 +517,10 @@ vigil tools install zap --from ZAP_2.17.1_Core.zip   # offline; same check
 - Not run, because the proxy or rate limit would make them wrong or they are not
   safe: Heartbleed, cloud metadata, time-based, persistent XSS, denial of service
   and Log4Shell rules. `--data` requests and API definitions are not passed to ZAP.
+- `--skip` and `--test` turn ZAP's rules for those classes off or on; a class
+  without ZAP rules is named in a warning. ZAP cannot test only certain
+  parameters, so with `--param` it does not attack and only follows links and
+  inspects the answers.
 
 ### Headless / DOM
 

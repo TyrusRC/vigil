@@ -12,6 +12,7 @@
 - `safe` and `no_zap` in the scan `config` of the API, dashboard and MCP server.
 - The Docker image and the GitHub Action contain OWASP ZAP and a Java 21 runtime, both pinned by checksum.
 - `--no-zap`, `--zap-dir` (`VIGIL_ZAP_DIR`) and `--zap-memory`.
+- ZAP follows `--skip` and `--test` with its rules; with `--param` it does not attack, as it cannot be limited to parameters.
 - `stop_reason: tool_missing`: a scan without ZAP is incomplete unless `--no-zap` or `--internal-only` is given.
 - `--oob-server <host or URL>` on `scan`, `web` and `mcp`, and the `oob_server` config key, use a self-hosted interactsh server for out-of-band testing. Its token comes from `VIGIL_OOB_TOKEN` or the `oob_token` config key. A server that cannot be used stops the scan; there is no fallback to the public servers.
 - `web` and `mcp` accept `--config`, and read `oob_server` / `oob_token` from it or from a `vigil.yaml` in the working directory.
