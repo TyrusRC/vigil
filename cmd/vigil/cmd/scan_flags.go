@@ -94,6 +94,9 @@ var (
 	storedXSSOpt         bool
 	noSSIInj             bool
 	noStorage            bool
+	contentDiscovery     bool
+	contentWordlist      string
+	archiveURLs          bool
 	useNucleiBinary      bool
 	internalOnly         bool
 	nucleiTags           string
@@ -197,6 +200,19 @@ func applyCLIFlags(internalConfig *scanner.InternalScanConfig) error {
 		if crawlPages > 0 {
 			internalConfig.CrawlMaxPages = crawlPages
 		}
+	}
+	if contentDiscovery {
+		internalConfig.EnableContentDiscovery = true
+		if contentWordlist != "" {
+			words, err := readLines(contentWordlist)
+			if err != nil {
+				return fmt.Errorf("--content-wordlist: %w", err)
+			}
+			internalConfig.ContentWords = words
+		}
+	}
+	if archiveURLs {
+		internalConfig.EnableArchiveURLs = true
 	}
 	if submitForms {
 		internalConfig.SubmitForms = true
@@ -363,6 +379,20 @@ func applyCLIFlags(internalConfig *scanner.InternalScanConfig) error {
 		internalConfig.IASTCallbackAddr = iastAddr
 	}
 	return nil
+}
+
+// readLines returns the lines of a text file that are not blank or comments.
+func readLines(path string) ([]string, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	lines := readTargetsFromReader(f)
+	if len(lines) == 0 {
+		return nil, fmt.Errorf("%s has no entries", path)
+	}
+	return lines, nil
 }
 
 // discoverTemplatePaths returns template directories that exist on disk.

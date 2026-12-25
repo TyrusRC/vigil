@@ -196,6 +196,9 @@ func init() {
 	scanCmd.Flags().Bool("no-ui", false, "Deprecated: the web UI is off by default")
 	_ = scanCmd.Flags().MarkDeprecated("no-ui", "the web UI is off by default; use --ui to enable the live dashboard, or 'vigil web' to browse saved scans")
 	scanCmd.Flags().BoolVar(&captureTraffic, "capture", false, "Record full request/response traffic for the web UI's Traffic view. Routes every external tool through a local proxy — adds latency, so off by default")
+	scanCmd.Flags().BoolVar(&contentDiscovery, "content-discovery", false, "Request a built-in list of common paths and scan the ones that exist (GET only)")
+	scanCmd.Flags().StringVar(&contentWordlist, "content-wordlist", "", "Path list for --content-discovery, one per line (replaces the built-in list)")
+	scanCmd.Flags().BoolVar(&archiveURLs, "archive-urls", false, "Also scan URLs the Wayback Machine has seen on the target host. Sends the host name to web.archive.org; off under --safe")
 	hideLegacyToggles(scanCmd)
 }
 

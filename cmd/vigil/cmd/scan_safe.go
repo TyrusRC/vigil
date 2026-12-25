@@ -34,7 +34,7 @@ var unsafeChecks = map[string][]string{
 	},
 	// Bucket names, package names, library versions and takeover candidates are
 	// looked up at cloud providers, the npm registry, NVD and hosting services.
-	"contacts third parties": {"EnableOOB", "EnableCloud", "EnableDepConfusion", "EnableJSDep", "EnableSubTakeover"},
+	"contacts third parties": {"EnableArchiveURLs", "EnableOOB", "EnableCloud", "EnableDepConfusion", "EnableJSDep", "EnableSubTakeover"},
 }
 
 // unsafeTemplateTags are Nuclei template tags --safe leaves out.
@@ -64,6 +64,7 @@ func applySafe(cfg *scanner.InternalScanConfig, w io.Writer) {
 		"--submit-forms": submitForms, "--default-creds": defaultCreds, "--rate-limit": rateLimit, "--redos": redosOpt,
 		"--h2-reset": h2ResetOpt, "--h2-continuation": h2ContinueOpt, "--h2-madeyoureset": h2MadeResetOpt,
 		"--nuclei": useNucleiBinary, "--registration-url": registrationURL != "",
+		"--archive-urls": archiveURLs,
 	} {
 		if set {
 			ignored = append(ignored, flag)

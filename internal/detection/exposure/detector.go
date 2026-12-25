@@ -84,6 +84,11 @@ func (d *Detector) Detect(ctx context.Context, target string, opts DetectOptions
 	// What the server returns for a file that cannot exist.
 	baseline := d.baseline(ctx, target)
 
+	if finding := d.directoryListing(ctx, target); finding != nil {
+		result.Findings = append(result.Findings, finding)
+		result.Vulnerable = true
+	}
+
 	// Test each sensitive file path
 	for _, payload := range payloads {
 		select {

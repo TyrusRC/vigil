@@ -63,43 +63,8 @@ func (r *ReflectedParamDiscoverer) Discover(ctx context.Context, targetURL strin
 		return nil, nil
 	}
 
-	baselineBody := resp.Body
-	baselineLen := len(baselineBody)
 	marker := "vigilprobe7x3k"
-
-	var params []core.Parameter
-	for _, name := range commonParams {
-		select {
-		case <-ctx.Done():
-			return params, nil
-		default:
-		}
-
-		sep := "?"
-		if strings.Contains(targetURL, "?") {
-			sep = "&"
-		}
-		probeURL := targetURL + sep + name + "=" + marker
-
-		probeResp, err := r.client.Get(ctx, probeURL)
-		if err != nil {
-			continue
-		}
-
-		// Check for reflection or significant body change
-		reflected := strings.Contains(probeResp.Body, marker)
-		bodyChanged := abs(len(probeResp.Body)-baselineLen) > 10
-
-		if reflected || bodyChanged {
-			params = append(params, core.Parameter{
-				Name:      name,
-				Location:  core.ParamLocationQuery,
-				Value:     "",
-				Type:      "string",
-				SourceURL: targetURL,
-			})
-		}
-	}
+	params := r.discoverQuery(ctx, targetURL)
 
 	// POST probes: try each common param as a form-urlencoded body param,
 	// then as a JSON body param. Catches endpoints that only accept POST.
