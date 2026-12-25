@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -69,7 +70,6 @@ func restrict(opts Options) nuclei.NucleiSDKOptions {
 		o := e.Options()
 		o.DisableRedirects = true  // a redirect may leave the target
 		o.DisableClustering = true // failed requests then name their template
-		o.NoInteractsh = opts.OOBServer == ""
 		o.EnableCloudUpload, o.ScanID = false, ""
 		o.ExcludeTargets = opts.DenyHosts
 		if opts.Proxy != "" {
@@ -110,6 +110,12 @@ func Run(ctx context.Context, opts Options) (Summary, error) {
 	}
 	if len(opts.Selection.Templates) == 0 {
 		return summary, errors.New("no templates selected")
+	}
+	for _, target := range opts.Targets {
+		if hasCredentials(target) {
+			// They would be copied into results and the error log.
+			return summary, errors.New("a target holds credentials: send them as a header instead")
+		}
 	}
 	root, err := filepath.Abs(opts.Root)
 	if err != nil {
@@ -165,13 +171,16 @@ func Run(ctx context.Context, opts Options) (Summary, error) {
 	if len(opts.Headers) > 0 {
 		options = append(options, nuclei.WithHeaders(opts.Headers))
 	}
-	if opts.OOBServer != "" {
-		options = append(options, nuclei.WithInteractshOptions(nuclei.InteractshOpts{
-			ServerURL: opts.OOBServer, Authorization: opts.OOBToken,
-			CacheSize: 5000, Eviction: time.Minute, CooldownPeriod: 5 * time.Second,
-			PollDuration: 5 * time.Second,
-		}))
-	}
+	// Always set: left out, the SDK uses the public interactsh servers. It
+	// ignores Options.NoInteractsh.
+	options = append(options, nuclei.WithInteractshOptions(nuclei.InteractshOpts{
+		NoInteractsh: opts.OOBServer == "",
+		ServerURL:    opts.OOBServer, Authorization: opts.OOBToken,
+		// Plain HTTP would send the token in the clear.
+		DisableHttpFallback: true,
+		CacheSize:           5000, Eviction: time.Minute, CooldownPeriod: 5 * time.Second,
+		PollDuration: 5 * time.Second,
+	}))
 	// Last, so nothing above undoes it. The network policy is built from these
 	// while the engine starts.
 	options = append(options, restrict(opts))
@@ -228,6 +237,14 @@ func Run(ctx context.Context, opts Options) (Summary, error) {
 		summary.Matches++
 	})
 	return summary, errors.Join(err, writeErr)
+}
+
+func hasCredentials(target string) bool {
+	if !strings.Contains(target, "://") {
+		target = "http://" + target
+	}
+	u, err := url.Parse(target)
+	return err != nil || u.User != nil
 }
 
 func relative(root, path string) string {
